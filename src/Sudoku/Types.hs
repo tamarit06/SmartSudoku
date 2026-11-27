@@ -10,3 +10,11 @@ type Board = [[Cell]]
 -- Dimensiones del tablero.
 boardSize :: Int
 boardSize = 9
+
+-- Representa un movimiento de Sudoku.
+data Move = Move
+    { moveRow    :: Int
+    , moveColumn :: Int
+    , moveNumber :: Int
+    }
+    deriving (Show, Eq)

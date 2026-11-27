@@ -140,3 +140,63 @@ isValidBoard board =
         hasValidDimensions =
             length board == boardSize
             && all ((== boardSize) . length) board
+
+
+-- Sustituye un elemento de una lista si el indice es valido.
+replaceAt :: [a] -> Int -> a -> Maybe [a]
+replaceAt xs index newValue
+    | index < 0 = Nothing
+    | otherwise =
+        case xs of
+            [] -> Nothing
+            (x:rest)
+                | index == 0 ->
+                    Just (newValue : rest)
+                | otherwise -> do
+                    newRest <- replaceAt rest (index - 1) newValue
+                    return (x : newRest)
+
+-- Construye un tablero nuevo sustituyendo una casilla.
+setCell :: Board -> Int -> Int -> Cell -> Maybe Board
+setCell board row col newCell
+    | not (isValidIndex row) = Nothing
+    | not (isValidIndex col) = Nothing
+    | otherwise = do
+        selectedRow <- safeIndex board row
+
+        newRow <- replaceAt selectedRow col newCell
+
+        replaceAt board row newRow
+
+-- Coloca un numero en una casilla vacia.
+applyMove :: Board -> Move -> Maybe Board
+applyMove board move
+    | not (isValidCell (Just number)) = Nothing
+    | not (isValidIndex row) = Nothing
+    | not (isValidIndex col) = Nothing
+    | getCell board row col /= Just Nothing = Nothing
+    | otherwise =
+        setCell board row col (Just number)
+    where
+        row = moveRow move
+        col = moveColumn move
+        number = moveNumber move
+
+-- Comprueba si un movimiento respeta las reglas del Sudoku.
+isValidMove :: Board -> Move -> Bool
+isValidMove board move =
+    case applyMove board move of
+        Nothing -> False
+
+        Just newBoard ->
+            isValidRow newBoard row
+            && isValidColumn newBoard col
+            && isValidBlock newBoard blockIndex
+    where
+        row = moveRow move
+        col = moveColumn move
+
+        blockIndex =
+            case getBlockIndex row col of
+                Just index -> index
+                Nothing -> -1
