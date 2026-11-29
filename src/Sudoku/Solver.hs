@@ -40,40 +40,116 @@ selectCell cells =
     Just (minimumBy (comparing (length . snd)) cells)
 
 
+
 -- Intenta resolver un tablero de Sudoku.
+-- Devuelve solamente la solucion.
 solve :: Board -> Maybe Board
-solve board
-    | not (isValidBoard board) = Nothing
-    | otherwise =
-        case findEmptyCells board of
-            [] -> Just board
-
-            emptyCells ->
-                let cellCandidates =
-                        getCellCandidates board emptyCells
-                in
-                    case selectCell cellCandidates of
-                        Nothing -> Nothing
-
-                        Just (cell, candidates) ->
-                            tryCandidates board (cell, candidates)
+solve board =
+    fst (solveWithTrace board)
 
 
--- Prueba los candidatos de una celda mediante backtracking.
-tryCandidates :: Board -> ((Int, Int), [Int]) -> Maybe Board
+-- Resuelve un tablero y registra los pasos de la busqueda.
+solveWithTrace :: Board -> (Maybe Board, [SolveStep])
+solveWithTrace board
+    | not (isValidBoard board) = (Nothing, [])
+    | otherwise = solveTrace board
+
+
+-- Realiza la busqueda recursiva y registra las decisiones.
+solveTrace :: Board -> (Maybe Board, [SolveStep])
+solveTrace board =
+    case findEmptyCells board of
+        [] ->
+            (Just board, [])
+
+        emptyCells ->
+            let cellCandidates =
+                    getCellCandidates board emptyCells
+            in
+                case selectCell cellCandidates of
+                    Nothing ->
+                        (Nothing, [])
+
+                    Just (cell, candidates) ->
+                        let (result, steps) =
+                                tryCandidatesWithTrace board (cell, candidates)
+
+                            selectionStep =
+                                CellSelected cell candidates
+                        in
+                            (result, selectionStep : steps)
+
+
+-- Prueba los candidatos de una celda mediante backtracking,
+-- registrando los intentos y los retrocesos.
+tryCandidatesWithTrace
+    :: Board
+    -> (Position, [Int])
+    -> (Maybe Board, [SolveStep])
+
 
 -- No quedan candidatos por probar.
-tryCandidates _ (_, []) = Nothing
+tryCandidatesWithTrace _ (_, []) =
+    (Nothing, [])
 
 -- Prueba el primer candidato.
-tryCandidates board ((row, col), (number : rest)) =
-    case applyMove board (Move row col number) of
-        Nothing ->
-            tryCandidates board ((row, col), rest)
+tryCandidatesWithTrace
+    board
+    (position@(row, col), number : rest) =
 
-        Just newBoard ->
-            case solve newBoard of
-                Just solution -> Just solution
+    let attemptStep =
+            NumberTried position number
 
-                Nothing ->
-                    tryCandidates board ((row, col), rest)
+    in
+        case applyMove board (Move row col number) of
+
+            Nothing ->
+                let (result, steps) =
+                        tryCandidatesWithTrace
+                            board
+                            (position, rest)
+
+                    failureSteps =
+                        [ DeadEnd position number
+                        , Backtrack position number
+                        ]
+
+                in
+                    ( result
+                    , attemptStep : (failureSteps ++ steps)
+                    )
+
+
+            Just newBoard ->
+                let (result, branchSteps) =
+                        solveTrace newBoard
+
+                in
+                    case result of
+
+                        -- El candidato conduce a una solucion.
+                        Just solution ->
+                            ( Just solution
+                            , attemptStep : branchSteps
+                            )
+
+
+                        -- La rama no tiene solucion.
+                        Nothing ->
+                            let (restResult, restSteps) =
+                                    tryCandidatesWithTrace
+                                        board
+                                        (position, rest)
+
+                                failureSteps =
+                                    [ DeadEnd position number
+                                    , Backtrack position number
+                                    ]
+
+                            in
+                                ( restResult
+                                , attemptStep
+                                    : (branchSteps
+                                        ++ failureSteps
+                                        ++ restSteps)
+                                )
