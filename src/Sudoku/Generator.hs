@@ -7,10 +7,10 @@ module Sudoku.Generator
 
 import Sudoku.Types
 import Sudoku.Board (emptyBoard, getCell, setCell)
+import Sudoku.Candidates
 import Sudoku.Solver
     ( solve
     , countSolutions
-    , findEmptyCells
     , shuffleList
     )
 
