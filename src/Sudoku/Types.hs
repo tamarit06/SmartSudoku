@@ -27,3 +27,5 @@ data SolveStep
     | DeadEnd Position Int
     | Backtrack Position Int
     deriving (Show, Eq)
+
+type CandidateState = [(Position, [Int])]
