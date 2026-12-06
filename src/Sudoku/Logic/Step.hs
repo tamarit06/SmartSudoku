@@ -1,4 +1,4 @@
-module Sudoku.Logic.Steps
+module Sudoku.Logic.Step
     ( initializeSolverState
     , applyStep
     ) where

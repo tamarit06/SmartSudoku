@@ -38,7 +38,7 @@ common shared
         Sudoku.Logic.Techniques.HiddenSingle
         Sudoku.Logic.Techniques.LockedCandidates
         Sudoku.Logic.Techniques.NakedSingle
-        Sudoku.Logic.Steps
+        Sudoku.Logic.Step
 executable SmartSudoku
     import:           shared
     main-is:          Main.hs
@@ -46,3 +46,32 @@ executable SmartSudoku
         app
         src
 
+test-suite SmartSudoku-tests
+    type:             exitcode-stdio-1.0
+    main-is:          Spec.hs
+    hs-source-dirs:   test, src
+    other-modules:    Harness
+                      Fixtures
+                      StructureTests
+                      SolverTests
+                      LogicTests
+                      Sudoku.Types
+                      Sudoku.Regions
+                      Sudoku.Random
+                      Sudoku.Board
+                      Sudoku.Candidates
+                      Sudoku.Solver
+                      Sudoku.Generator
+                      Sudoku.Generator.Complete
+                      Sudoku.Generator.Removal
+                      Sudoku.Logic.Types
+                      Sudoku.Logic.CandidateState
+                      Sudoku.Logic.Step
+                      Sudoku.Logic.Techniques
+                      Sudoku.Logic.Techniques.NakedSingle
+                      Sudoku.Logic.Techniques.HiddenSingle
+                      Sudoku.Logic.Techniques.LockedCandidates
+                      Sudoku.Logic.Techniques.NakedPair
+    build-depends:    base, random
+    default-language: Haskell2010
+    ghc-options:      -Wall
