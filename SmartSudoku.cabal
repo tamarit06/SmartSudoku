@@ -33,6 +33,12 @@ common shared
         Sudoku.Logic.Types
         Sudoku.Solver.Uniqueness
         Sudoku.Generator.Complete
+        Sudoku.Generator.Removal
+        Sudoku.Logic.Techniques.NakedPair
+        Sudoku.Logic.Techniques.HiddenSingle
+        Sudoku.Logic.Techniques.LockedCandidates
+        Sudoku.Logic.Techniques.NakedSingle
+        Sudoku.Logic.Steps
 executable SmartSudoku
     import:           shared
     main-is:          Main.hs
