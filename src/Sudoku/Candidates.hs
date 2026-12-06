@@ -2,11 +2,25 @@ module Sudoku.Candidates
     ( getCandidates
     , getCellCandidates
     , findEmptyCells
+    ,selectCell
     ) where
 
 import Sudoku.Board
 import Sudoku.Regions
 import Sudoku.Types
+import Data.List (minimumBy)
+import Data.Ord (comparing)
+
+
+-- Selecciona la celda con menor cantidad de candidatos.
+-- En caso de empate, conserva la primera que aparece.
+selectCell
+    :: [((Int, Int), [Int])]
+    -> Maybe ((Int, Int), [Int])
+selectCell [] = Nothing
+selectCell cells =
+    Just (minimumBy (comparing (length . snd)) cells)
+
 
 
 -- Obtiene los candidatos a colocar en una casilla: los numeros del 1 al 9

@@ -10,9 +10,9 @@ import Sudoku.Board (emptyBoard, getCell, setCell)
 import Sudoku.Candidates
 import Sudoku.Solver
     ( solve
-    , countSolutions
     )
 import Sudoku.Random
+import Sudoku.Solver.Uniqueness
 
 -- Genera un Sudoku completo y válido.
 generateCompleteSudoku :: IO (Maybe Board)

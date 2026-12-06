@@ -31,7 +31,7 @@ common shared
         Sudoku.Logic.Techniques
         Sudoku.Logic.CandidateState
         Sudoku.Logic.Types
-
+        Sudoku.Solver.Uniqueness
 executable SmartSudoku
     import:           shared
     main-is:          Main.hs
