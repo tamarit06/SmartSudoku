@@ -29,3 +29,26 @@ data SolveStep
     deriving (Show, Eq)
 
 type CandidateState = [(Position, [Int])]
+
+
+data LockedCandidateType
+    = Pointing
+    | Claiming
+    deriving (Eq, Show)
+
+
+data LockedRegion
+    = RowRegion Int
+    | ColumnRegion Int
+    | BlockRegion Int
+    deriving (Eq, Show)
+
+
+data LockedCandidate = LockedCandidate
+    { lockedType :: LockedCandidateType
+    , lockedNumber :: Int
+    , lockedSourceRegion :: LockedRegion
+    , lockedTargetRegion :: LockedRegion
+    , lockedSourcePositions :: [Position]
+    , lockedEliminationPositions :: [Position]
+    } deriving (Eq, Show)
