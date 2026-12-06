@@ -4,8 +4,7 @@ import Sudoku.Board
 import Sudoku.Candidates
 import Data.List (minimumBy)
 import Data.Ord (comparing)
-import System.Random (randomRIO)
-
+import Sudoku.Random
 
 -- Selecciona la celda con menor cantidad de candidatos.
 -- En caso de empate, conserva la primera que aparece.
@@ -144,22 +143,6 @@ tryCandidatesWithTrace
                                     ++ failureSteps
                                     ++ restSteps)
                             )
-
-
--- Mezcla aleatoriamente los elementos de una lista.
-shuffleList :: [a] -> IO [a]
-shuffleList [] = pure []
-
-shuffleList elements = do
-    index <- randomRIO (0, length elements - 1)
-
-    let (before, selected : after) =
-            splitAt index elements
-
-    rest <- shuffleList (before ++ after)
-
-    pure (selected : rest)
-
 
 -- Cuenta las soluciones de un tablero.
 -- Devuelve 0, 1 o 2 (2 significa dos o más).

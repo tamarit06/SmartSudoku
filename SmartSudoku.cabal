@@ -22,6 +22,7 @@ common shared
         random
     other-modules:
         Sudoku.Types
+        Sudoku.Regions
         Sudoku.Board
         Sudoku.Candidates
         Sudoku.Solver

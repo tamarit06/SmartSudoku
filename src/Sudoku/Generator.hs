@@ -11,9 +11,8 @@ import Sudoku.Candidates
 import Sudoku.Solver
     ( solve
     , countSolutions
-    , shuffleList
     )
-
+import Sudoku.Random
 
 -- Genera un Sudoku completo y válido.
 generateCompleteSudoku :: IO (Maybe Board)
