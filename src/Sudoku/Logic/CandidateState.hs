@@ -2,6 +2,7 @@ module Sudoku.Logic.CandidateState where
 
 import Sudoku.Types
 import Sudoku.Candidates (findEmptyCells, getCellCandidates)
+import Sudoku.Regions
 import Data.List (sort)
 
 
@@ -115,7 +116,7 @@ findNakedPair
 findNakedPair state =
     findPairInRegions regions
     where
-        regions = rowRegions ++ columnRegions ++ blockRegions
+        regions =allRegionPositions
 
         rowRegions =
             [ [(row, col) | col <- [0 .. boardSize - 1]]

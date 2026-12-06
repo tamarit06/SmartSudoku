@@ -5,38 +5,7 @@ import Data.List (find)
 import Sudoku.Types
 import Sudoku.Board (applyMove)
 import Sudoku.Logic.CandidateState
-
-
-
--- Obtiene las posiciones de una fila.
-getRowPositions :: Int -> [Position]
-getRowPositions row =
-    [(row, col) | col <- [0 .. boardSize - 1]]
-
-
--- Obtiene las posiciones de una columna.
-getColumnPositions :: Int -> [Position]
-getColumnPositions col =
-    [(row, col) | row <- [0 .. boardSize - 1]]
-
-
--- Obtiene las posiciones de un bloque.
-getBlockPositions :: Int -> [Position]
-getBlockPositions blockIndex =
-    [ (row, col)
-    | row <- [startRow .. startRow + 2]
-    , col <- [startCol .. startCol + 2]
-    ]
-    where
-        startRow = (blockIndex `div` 3) * 3
-        startCol = (blockIndex `mod` 3) * 3
-
-
--- Obtiene el indice del bloque de una posicion.
-getPositionBlockIndex :: Position -> Int
-getPositionBlockIndex (row, col) =
-    (row `div` 3) * 3 + (col `div` 3)
-
+import Sudoku.Regions
 
 -- Comprueba si una posicion contiene un candidato.
 hasCandidate :: CandidateState -> Position -> Int -> Bool
