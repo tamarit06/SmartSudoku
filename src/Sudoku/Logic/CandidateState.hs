@@ -1,6 +1,7 @@
 module Sudoku.Logic.CandidateState where
 
 import Sudoku.Types
+import Sudoku.Logic.Types
 import Sudoku.Candidates (findEmptyCells, getCellCandidates)
 import Sudoku.Regions
 import Data.List (sort)

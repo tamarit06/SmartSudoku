@@ -3,6 +3,7 @@ module Sudoku.Logic.Techniques where
 import Data.List (find)
 
 import Sudoku.Types
+import Sudoku.Logic.Types
 import Sudoku.Board (applyMove)
 import Sudoku.Logic.CandidateState
 import Sudoku.Regions

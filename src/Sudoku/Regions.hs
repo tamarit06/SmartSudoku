@@ -1,15 +1,26 @@
 module Sudoku.Regions
-    ( allPositions
+    ( Region(..)
+    , allPositions
     , getRowPositions
     , getColumnPositions
     , getBlockPositions
     , getPositionBlockIndex
+    , regionPositions
+    , allRegions
     , allRegionPositions
     , arePeers
     , getPeers
     ) where
 
 import Sudoku.Types
+
+
+-- Una region del tablero: fila, columna o bloque (con su indice 0..8).
+data Region
+    = RowRegion Int
+    | ColumnRegion Int
+    | BlockRegion Int
+    deriving (Eq, Show)
 
 
 -- Todas las posiciones del tablero, fila por fila.
@@ -51,17 +62,29 @@ getPositionBlockIndex (row, col) =
     (row `div` 3) * 3 + (col `div` 3)
 
 
--- Las 27 regiones como listas de posiciones.
--- Orden: 9 filas, 9 columnas y 9 bloques.
+-- Obtiene las posiciones de una region.
+regionPositions :: Region -> [Position]
+regionPositions (RowRegion row)       = getRowPositions row
+regionPositions (ColumnRegion col)    = getColumnPositions col
+regionPositions (BlockRegion block)   = getBlockPositions block
+
+
+-- Las 27 regiones: 9 filas, 9 columnas y 9 bloques, en ese orden.
+allRegions :: [Region]
+allRegions =
+    map RowRegion indexes
+        ++ map ColumnRegion indexes
+        ++ map BlockRegion indexes
+    where
+        indexes = [0 .. boardSize - 1]
+
+
+-- Las 27 regiones como listas de posiciones (mismo orden que allRegions).
 -- El orden importa: findNakedPair devuelve la primera region
 -- donde encuentra un par.
 allRegionPositions :: [[Position]]
 allRegionPositions =
-    map getRowPositions indexes
-        ++ map getColumnPositions indexes
-        ++ map getBlockPositions indexes
-    where
-        indexes = [0 .. boardSize - 1]
+    map regionPositions allRegions
 
 
 -- Comprueba si dos posiciones comparten fila, columna o bloque.
