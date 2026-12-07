@@ -7,6 +7,7 @@ module Sudoku.Generator.Intelligent.Types
     , StructuralPotential(..)
     , OpportunityAnalysis(..)
     , CandidateRanking(..)
+    ,GenerationObjective(..)
     ) where
 
 import Sudoku.Types
@@ -55,9 +56,9 @@ data GenerationResult
 
 -- Condicion que debe cumplirse para completar un patron.
 data MissingCondition
-    = RemoveCandidateForPotential Position Int
+    = CandidateMustBePresent Position Int
+    | CandidateMustBeAbsent Position Int
     deriving (Eq, Show)
-
 
 -- Patron incompleto que podria convertirse en una tecnica aplicable.
 data StructuralPotential = StructuralPotential
@@ -99,3 +100,7 @@ data CandidateRanking
         }
     deriving (Eq, Ord, Show)
 
+data GenerationObjective
+    = IncreaseDifficulty
+    | DecreaseDifficulty
+    deriving (Eq, Show)

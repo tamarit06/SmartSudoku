@@ -6,6 +6,7 @@ import SolverTests (solverSuites)
 import LogicTests (logicSuites)
 import EvaluationTests (evaluationSuites)
 import IntelligentTests (intelligentSuites)
+import OpportunitiesTests (opportunitiesSuites)
 
 
 main :: IO ()
@@ -14,5 +15,7 @@ main =
         ( structureSuites
             ++ solverSuites
             ++ logicSuites
-         
+            ++ evaluationSuites
+            ++ intelligentSuites
+            ++ opportunitiesSuites
         )

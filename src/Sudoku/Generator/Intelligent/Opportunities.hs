@@ -4,7 +4,7 @@ module Sudoku.Generator.Intelligent.Opportunities
     , analyzeCandidateState
     ) where
 
-import Data.List (intersect, nub,tails)
+import Data.List (intersect, nub, tails)
 
 import Sudoku.Types
 import Sudoku.Regions
@@ -21,25 +21,50 @@ import Sudoku.Logic.Techniques.LockedCandidates
     ( findAllLockedCandidates )
 import Sudoku.Logic.Techniques.NakedPair
     ( findAllNakedPairs )
+
 import Sudoku.Generator.Intelligent.Types
+import Sudoku.Generator.Intelligent.Difficulty
+    ( DifficultyProfile(..)
+    , allowedTechniques
+    )
 
 
--- Analiza las oportunidades y potenciales de un tablero.
-analyzeOpportunities :: Board -> OpportunityAnalysis
-analyzeOpportunities =
-    analyzeCandidateState . initializeCandidateState
+-- ============================================================
+-- PUBLIC FUNCTIONS
+-- ============================================================
+
+-- Analiza un tablero construyendo primero su estado de candidatos.
+analyzeOpportunities
+    :: GenerationObjective
+    -> DifficultyProfile
+    -> Board
+    -> OpportunityAnalysis
+analyzeOpportunities objective profile =
+    analyzeCandidateState objective profile
+        . initializeCandidateState
 
 
--- Analiza un estado de candidatos ya construido.
-analyzeCandidateState :: CandidateState -> OpportunityAnalysis
-analyzeCandidateState state =
+-- Analiza un estado de candidatos que ya ha sido construido.
+analyzeCandidateState
+    :: GenerationObjective
+    -> DifficultyProfile
+    -> CandidateState
+    -> OpportunityAnalysis
+analyzeCandidateState objective profile state =
     OpportunityAnalysis
-        { actualOpportunities = findActualOpportunities state
-        , structuralPotentials = findStructuralPotentials state
+        { actualOpportunities =
+            findActualOpportunities state
+
+        , structuralPotentials =
+            findStructuralPotentials objective profile state
         }
 
 
--- Reune todas las oportunidades logicas aplicables.
+-- ============================================================
+-- ACTUAL OPPORTUNITIES
+-- ============================================================
+
+-- Reutiliza los detectores de tecnicas logicas existentes.
 findActualOpportunities :: CandidateState -> [LogicStep]
 findActualOpportunities state =
     findAllNakedSingles state
@@ -48,29 +73,109 @@ findActualOpportunities state =
         ++ findAllNakedPairs state
 
 
--- Busca todos los potenciales estructurales conocidos.
-findStructuralPotentials :: CandidateState -> [StructuralPotential]
-findStructuralPotentials state =
-    findNakedPairPotentials state
-        ++ findLockedCandidatePotentials state
-
-
 -- ============================================================
--- NAKED PAIR
+-- STRUCTURAL POTENTIALS
 -- ============================================================
 
--- Busca pares de casillas que podrian convertirse en Naked Pair.
-findNakedPairPotentials :: CandidateState -> [StructuralPotential]
-findNakedPairPotentials state =
-    concatMap findPotentialsInRegion allRegions
+-- Selecciona el analisis estructural segun la tarea recibida.
+findStructuralPotentials
+    :: GenerationObjective
+    -> DifficultyProfile
+    -> CandidateState
+    -> [StructuralPotential]
+findStructuralPotentials objective profile state =
+    case objective of
+        IncreaseDifficulty ->
+            findCreationPotentials
+                (techniquesToCreate profile)
+                state
+
+        DecreaseDifficulty ->
+            findDestructionPotentials
+                (techniquesToDestroy profile)
+                state
+
+
+-- Tecnicas avanzadas que deben crearse para el nivel objetivo.
+techniquesToCreate :: DifficultyProfile -> [Technique]
+techniquesToCreate profile =
+    filter
+        (`elem` profileRequiredAny profile)
+        advancedTechniques
+
+
+-- Tecnicas avanzadas que no pertenecen al nivel objetivo.
+techniquesToDestroy :: DifficultyProfile -> [Technique]
+techniquesToDestroy profile =
+    filter
+        (`notElem` allowedTechniques (profileDifficulty profile))
+        advancedTechniques
+
+
+-- Tecnicas estructurales que el generador conoce.
+advancedTechniques :: [Technique]
+advancedTechniques =
+    [ LockedCandidates
+    , NakedPair
+    ]
+
+
+-- Busca potenciales de creacion para las tecnicas solicitadas.
+findCreationPotentials
+    :: [Technique]
+    -> CandidateState
+    -> [StructuralPotential]
+findCreationPotentials techniques state =
+    concatMap findForTechnique techniques
     where
-        findPotentialsInRegion region =
-            let cells = candidateCellsInRegion state region
+        findForTechnique NakedPair =
+            findNakedPairCreationPotentials state
+
+        findForTechnique LockedCandidates =
+            findLockedCreationPotentials state
+
+        findForTechnique _ = []
+
+
+-- Busca potenciales de destruccion para las tecnicas solicitadas.
+findDestructionPotentials
+    :: [Technique]
+    -> CandidateState
+    -> [StructuralPotential]
+findDestructionPotentials techniques state =
+    concatMap findForTechnique techniques
+    where
+        findForTechnique NakedPair =
+            findNakedPairDestructionPotentials state
+
+        findForTechnique LockedCandidates =
+            findLockedDestructionPotentials state
+
+        findForTechnique _ = []
+
+
+-- ============================================================
+-- NAKED PAIR: CREATION
+-- ============================================================
+
+-- Busca dos casillas que puedan convertirse en un Naked Pair
+-- mediante la incorporacion de candidatos.
+findNakedPairCreationPotentials
+    :: CandidateState
+    -> [StructuralPotential]
+findNakedPairCreationPotentials state =
+    concatMap findInRegion allRegions
+    where
+        findInRegion region =
+            let cells =
+                    filter
+                        (not . null . snd)
+                        (candidateCellsInRegion state region)
             in
                 [ potential
                 | (firstPosition, firstCandidates) : rest <- tails cells
                 , (secondPosition, secondCandidates) <- rest
-                , potential <- buildNakedPairPotentials
+                , potential <- buildNakedPairCreation
                     region
                     cells
                     firstPosition
@@ -80,8 +185,8 @@ findNakedPairPotentials state =
                 ]
 
 
--- Construye los potenciales posibles para dos casillas.
-buildNakedPairPotentials
+-- Construye potenciales para una pareja concreta de casillas.
+buildNakedPairCreation
     :: Region
     -> [(Position, [Int])]
     -> Position
@@ -89,168 +194,212 @@ buildNakedPairPotentials
     -> Position
     -> [Int]
     -> [StructuralPotential]
-buildNakedPairPotentials region cells firstPosition firstCandidates
-        secondPosition secondCandidates =
-    mapMaybePotential sharedPairs
-    where
-        sharedCandidates =
-            intersect firstCandidates secondCandidates
+buildNakedPairCreation
+    region cells firstPosition firstCandidates
+    secondPosition secondCandidates =
+        [ StructuralPotential
+            { potentialTechnique = NakedPair
+            , potentialPatternType = Nothing
+            , potentialSourceRegion = region
+            , potentialTargetRegion = Nothing
+            , potentialPositions =
+                [firstPosition, secondPosition]
+            , potentialEliminationPositions =
+                eliminationPositions
+            , potentialCandidates =
+                pairCandidates
+            , potentialMissingConditions =
+                missingConditions
+            }
+        | pairCandidates <- chooseTwo [1 .. boardSize]
 
-        sharedPairs =
-            chooseTwo sharedCandidates
+        -- No podemos eliminar candidatos existentes quitando pistas.
+        , all (`elem` pairCandidates)
+            (firstCandidates ++ secondCandidates)
 
-        mapMaybePotential pairs =
-            [ StructuralPotential
-                { potentialTechnique = NakedPair
-                , potentialPatternType = Nothing
-                , potentialSourceRegion = region
-                , potentialTargetRegion = Nothing
-                , potentialPositions = [firstPosition, secondPosition]
-                , potentialEliminationPositions = eliminationPositions
-                , potentialCandidates = pairCandidates
-                , potentialMissingConditions = missingConditions
-                }
-            | pairCandidates <- pairs
-            , let missingConditions =
-                    [ RemoveCandidateForPotential position number
-                    | (position, candidates) <-
-                        [ (firstPosition, firstCandidates)
-                        , (secondPosition, secondCandidates)
-                        ]
-                    , number <- candidates
-                    , number `notElem` pairCandidates
-                    ]
-            , not (null missingConditions)
-            , let eliminations =
-                    [ (position, number)
+        -- Cada casilla debe terminar con los dos candidatos.
+        , let missingConditions =
+                [ CandidateMustBePresent firstPosition number
+                | number <- pairCandidates
+                , number `notElem` firstCandidates
+                ]
+                ++
+                [ CandidateMustBePresent secondPosition number
+                | number <- pairCandidates
+                , number `notElem` secondCandidates
+                ]
+
+        -- Si no falta ningun candidato, el par ya existe.
+        , not (null missingConditions)
+
+        -- Debe haber otras casillas que puedan sufrir eliminaciones.
+        , let eliminationPositions =
+                nub
+                    [ position
                     | (position, candidates) <- cells
                     , position /= firstPosition
                     , position /= secondPosition
-                    , number <- pairCandidates
-                    , number `elem` candidates
+                    , any (`elem` candidates) pairCandidates
                     ]
-            , not (null eliminations)
-            , let eliminationPositions =
-                    nub (map fst eliminations)
-            ]
 
-
--- Genera todas las combinaciones de dos elementos.
-chooseTwo :: [a] -> [[a]]
-chooseTwo [] = []
-chooseTwo (first : rest) =
-    map (\second -> [first, second]) rest
-        ++ chooseTwo rest
+        , not (null eliminationPositions)
+        ]
 
 
 -- ============================================================
--- LOCKED CANDIDATES
+-- NAKED PAIR: DESTRUCTION
+-- ============================================================
+
+-- Busca Naked Pairs existentes que puedan romperse.
+findNakedPairDestructionPotentials
+    :: CandidateState
+    -> [StructuralPotential]
+findNakedPairDestructionPotentials state =
+    concatMap findInRegion allRegions
+    where
+        findInRegion region =
+            let cells =
+                    candidateCellsInRegion state region
+            in
+                [ potential
+                | (firstPosition, firstCandidates) : rest <- tails cells
+                , (secondPosition, secondCandidates) <- rest
+                , potential <- buildNakedPairDestruction
+                    region
+                    cells
+                    firstPosition
+                    firstCandidates
+                    secondPosition
+                    secondCandidates
+                ]
+
+
+-- Genera una alternativa de destruccion por cada candidato
+-- de cada casilla del Naked Pair.
+buildNakedPairDestruction
+    :: Region
+    -> [(Position, [Int])]
+    -> Position
+    -> [Int]
+    -> Position
+    -> [Int]
+    -> [StructuralPotential]
+buildNakedPairDestruction
+    region cells firstPosition firstCandidates
+    secondPosition secondCandidates
+    | length firstCandidates /= 2 = []
+
+    | firstCandidates /= secondCandidates = []
+
+    | null eliminationPositions = []
+
+    | otherwise =
+        [ StructuralPotential
+            { potentialTechnique = NakedPair
+            , potentialPatternType = Nothing
+            , potentialSourceRegion = region
+            , potentialTargetRegion = Nothing
+            , potentialPositions =
+                [firstPosition, secondPosition]
+            , potentialEliminationPositions =
+                eliminationPositions
+            , potentialCandidates =
+                firstCandidates
+            , potentialMissingConditions =
+                [CandidateMustBeAbsent position number]
+            }
+        | (position, candidates) <-
+            [ (firstPosition, firstCandidates)
+            , (secondPosition, secondCandidates)
+            ]
+        , number <- candidates
+        ]
+    where
+        eliminationPositions =
+            nub
+                [ position
+                | (position, candidates) <- cells
+                , position /= firstPosition
+                , position /= secondPosition
+                , any (`elem` candidates) firstCandidates
+                ]
+
+
+-- ============================================================
+-- LOCKED CANDIDATES: CREATION
 -- ============================================================
 
 -- Busca potenciales Pointing y Claiming.
-findLockedCandidatePotentials :: CandidateState -> [StructuralPotential]
-findLockedCandidatePotentials state =
-    findPointingPotentials state
-        ++ findClaimingPotentials state
+findLockedCreationPotentials
+    :: CandidateState
+    -> [StructuralPotential]
+findLockedCreationPotentials state =
+    findPointingCreationPotentials state
+        ++ findClaimingCreationPotentials state
 
 
 -- ------------------------------------------------------------
--- POINTING
+-- POINTING CREATION
 -- ------------------------------------------------------------
 
-findPointingPotentials :: CandidateState -> [StructuralPotential]
-findPointingPotentials state =
-    concatMap findPointingInBlock [0 .. boardSize - 1]
+-- Un Pointing se crea cuando los candidatos de un numero
+-- dentro de un bloque quedan confinados a una fila o columna.
+findPointingCreationPotentials
+    :: CandidateState
+    -> [StructuralPotential]
+findPointingCreationPotentials state =
+    concatMap findInBlock [0 .. boardSize - 1]
     where
-        findPointingInBlock blockIndex =
+        findInBlock blockIndex =
             concat
-                [ findPointingForNumber blockIndex number
+                [ findForNumber blockIndex number
                 | number <- [1 .. boardSize]
                 ]
 
-        findPointingForNumber blockIndex number =
-            let blockPositions = getBlockPositions blockIndex
-                candidatePositions =
-                    filter
-                        (\position -> hasCandidate state position number)
-                        blockPositions
+        findForNumber blockIndex number =
+            let sourceRegion =
+                    BlockRegion blockIndex
+
+                sourcePositions =
+                    getBlockPositions blockIndex
+
             in
                 concat
-                    [ buildPointingPotential
+                    [ buildLockedCreationPotentials
                         state
-                        number
-                        (BlockRegion blockIndex)
-                        candidatePositions
+                        Pointing
+                        sourceRegion
+                        sourcePositions
                         (RowRegion row)
                         (getRowPositions row)
+                        number
                     | row <- rowsInBlock blockIndex
                     ]
                 ++
                 concat
-                    [ buildPointingPotential
+                    [ buildLockedCreationPotentials
                         state
-                        number
-                        (BlockRegion blockIndex)
-                        candidatePositions
+                        Pointing
+                        sourceRegion
+                        sourcePositions
                         (ColumnRegion col)
                         (getColumnPositions col)
+                        number
                     | col <- columnsInBlock blockIndex
                     ]
 
 
-buildPointingPotential
+-- ------------------------------------------------------------
+-- CLAIMING CREATION
+-- ------------------------------------------------------------
+
+-- Un Claiming se crea cuando los candidatos de un numero
+-- dentro de una fila o columna quedan confinados a un bloque.
+findClaimingCreationPotentials
     :: CandidateState
-    -> Int
-    -> Region
-    -> [Position]
-    -> Region
-    -> [Position]
     -> [StructuralPotential]
-buildPointingPotential state number sourceRegion candidatePositions
-        targetRegion targetPositions
-    | length selectedPositions < 2
-        || length selectedPositions > 3 = []
-
-    | null outsidePositions = []
-    | null eliminations = []
-
-    | otherwise =
-        [ StructuralPotential
-            { potentialTechnique = LockedCandidates
-            , potentialPatternType = Just Pointing
-            , potentialSourceRegion = sourceRegion
-            , potentialTargetRegion = Just targetRegion
-            , potentialPositions = candidatePositions
-            , potentialEliminationPositions = eliminations
-            , potentialCandidates = [number]
-            , potentialMissingConditions =
-                [ RemoveCandidateForPotential position number
-                | position <- outsidePositions
-                ]
-            }
-        ]
-    where
-        selectedPositions =
-            filter (`elem` targetPositions) candidatePositions
-
-        outsidePositions =
-            filter (`notElem` targetPositions) candidatePositions
-
-        eliminations =
-            [ position
-            | position <- targetPositions
-            , position `notElem` candidatePositions
-            , hasCandidate state position number
-            ]
-
-
--- ------------------------------------------------------------
--- CLAIMING
--- ------------------------------------------------------------
-
-findClaimingPotentials :: CandidateState -> [StructuralPotential]
-findClaimingPotentials state =
-    concatMap findClaimingInRegion sourceRegions
+findClaimingCreationPotentials state =
+    concatMap findInRegion sourceRegions
     where
         sourceRegions =
             [ (RowRegion row, getRowPositions row)
@@ -261,82 +410,255 @@ findClaimingPotentials state =
             | col <- [0 .. boardSize - 1]
             ]
 
-        findClaimingInRegion (sourceRegion, sourcePositions) =
+        findInRegion (sourceRegion, sourcePositions) =
             concat
-                [ findClaimingForNumber
-                    sourceRegion sourcePositions number
+                [ concat
+                    [ buildLockedCreationPotentials
+                        state
+                        Claiming
+                        sourceRegion
+                        sourcePositions
+                        (BlockRegion blockIndex)
+                        (getBlockPositions blockIndex)
+                        number
+                    | blockIndex <- blocksInRegion sourcePositions
+                    ]
                 | number <- [1 .. boardSize]
                 ]
 
-        findClaimingForNumber sourceRegion sourcePositions number =
-            let candidatePositions =
-                    filter
-                        (\position -> hasCandidate state position number)
-                        sourcePositions
+
+-- ------------------------------------------------------------
+-- COMMON LOCKED CREATION BUILDER
+-- ------------------------------------------------------------
+
+-- Construye potenciales de creacion para Pointing o Claiming.
+buildLockedCreationPotentials
+    :: CandidateState
+    -> LockedCandidateType
+    -> Region
+    -> [Position]
+    -> Region
+    -> [Position]
+    -> Int
+    -> [StructuralPotential]
+buildLockedCreationPotentials
+    state patternType sourceRegion sourcePositions
+    targetRegion targetPositions number =
+        [ StructuralPotential
+            { potentialTechnique = LockedCandidates
+            , potentialPatternType = Just patternType
+            , potentialSourceRegion = sourceRegion
+            , potentialTargetRegion = Just targetRegion
+            , potentialPositions = selectedPositions
+            , potentialEliminationPositions =
+                eliminationPositions
+            , potentialCandidates = [number]
+            , potentialMissingConditions =
+                [ CandidateMustBePresent position number
+                | position <- selectedPositions
+                , not (hasCandidate state position number)
+                ]
+            }
+        | selectedPositions <- chooseTwo intersectionPositions
+                ++ chooseThree intersectionPositions
+
+        -- El numero debe tener ya algun candidato en la region origen:
+        -- si no, esta colocado alli y el patron es inalcanzable.
+        , not (null existingPositions)
+        -- No podemos quitar candidatos existentes al crear
+        -- estructuras mediante la eliminacion de pistas.
+        , all (`elem` selectedPositions) existingPositions
+
+        -- Solo interesa un patron que aun necesite crearse.
+        , any
+    (\position -> not (hasCandidate state position number))
+    selectedPositions
+
+        -- El patron debe producir eliminaciones reales.
+        , not (null eliminationPositions)
+        ]
+    where
+        intersectionPositions =
+            filter (`elem` targetPositions) sourcePositions
+
+        existingPositions =
+            filter
+                (\position -> hasCandidate state position number)
+                sourcePositions
+
+        eliminationPositions =
+            [ position
+            | position <- targetPositions
+            , position `notElem` sourcePositions
+            , hasCandidate state position number
+            ]
+
+
+-- ============================================================
+-- LOCKED CANDIDATES: DESTRUCTION
+-- ============================================================
+
+-- Busca Pointing y Claiming que ya existen y que pueden romperse.
+findLockedDestructionPotentials
+    :: CandidateState
+    -> [StructuralPotential]
+findLockedDestructionPotentials state =
+    findPointingDestructionPotentials state
+        ++ findClaimingDestructionPotentials state
+
+
+-- ------------------------------------------------------------
+-- POINTING DESTRUCTION
+-- ------------------------------------------------------------
+
+findPointingDestructionPotentials
+    :: CandidateState
+    -> [StructuralPotential]
+findPointingDestructionPotentials state =
+    concatMap findInBlock [0 .. boardSize - 1]
+    where
+        findInBlock blockIndex =
+            concat
+                [ findForNumber blockIndex number
+                | number <- [1 .. boardSize]
+                ]
+
+        findForNumber blockIndex number =
+            let sourceRegion =
+                    BlockRegion blockIndex
+
+                sourcePositions =
+                    getBlockPositions blockIndex
+
             in
                 concat
-                    [ buildClaimingPotential
+                    [ buildLockedDestructionPotentials
                         state
-                        number
+                        Pointing
                         sourceRegion
-                        candidatePositions
-                        (BlockRegion blockIndex)
-                        (getBlockPositions blockIndex)
-                    | blockIndex <- blocksInRegion candidatePositions
+                        sourcePositions
+                        (RowRegion row)
+                        (getRowPositions row)
+                        number
+                    | row <- rowsInBlock blockIndex
+                    ]
+                ++
+                concat
+                    [ buildLockedDestructionPotentials
+                        state
+                        Pointing
+                        sourceRegion
+                        sourcePositions
+                        (ColumnRegion col)
+                        (getColumnPositions col)
+                        number
+                    | col <- columnsInBlock blockIndex
                     ]
 
 
-buildClaimingPotential
-    :: CandidateState
-    -> Int
-    -> Region
-    -> [Position]
-    -> Region
-    -> [Position]
-    -> [StructuralPotential]
-buildClaimingPotential state number sourceRegion candidatePositions
-        targetRegion targetPositions
-    | length selectedPositions < 2
-        || length selectedPositions > 3 = []
+-- ------------------------------------------------------------
+-- CLAIMING DESTRUCTION
+-- ------------------------------------------------------------
 
-    | null outsidePositions = []
-    | null eliminations = []
+findClaimingDestructionPotentials
+    :: CandidateState
+    -> [StructuralPotential]
+findClaimingDestructionPotentials state =
+    concatMap findInRegion sourceRegions
+    where
+        sourceRegions =
+            [ (RowRegion row, getRowPositions row)
+            | row <- [0 .. boardSize - 1]
+            ]
+            ++
+            [ (ColumnRegion col, getColumnPositions col)
+            | col <- [0 .. boardSize - 1]
+            ]
+
+        findInRegion (sourceRegion, sourcePositions) =
+            concat
+                [ concat
+                    [ buildLockedDestructionPotentials
+                        state
+                        Claiming
+                        sourceRegion
+                        sourcePositions
+                        (BlockRegion blockIndex)
+                        (getBlockPositions blockIndex)
+                        number
+                    | blockIndex <- blocksInRegion sourcePositions
+                    ]
+                | number <- [1 .. boardSize]
+                ]
+
+
+-- ------------------------------------------------------------
+-- COMMON LOCKED DESTRUCTION BUILDER
+-- ------------------------------------------------------------
+
+-- Cada candidato de una estructura existente representa
+-- una alternativa independiente para destruirla.
+buildLockedDestructionPotentials
+    :: CandidateState
+    -> LockedCandidateType
+    -> Region
+    -> [Position]
+    -> Region
+    -> [Position]
+    -> Int
+    -> [StructuralPotential]
+buildLockedDestructionPotentials
+    state patternType sourceRegion sourcePositions
+    targetRegion targetPositions number
+    | length selectedPositions < 2 = []
+
+    | length selectedPositions > 3 = []
+
+    | not (null outsidePositions) = []
+
+    | null eliminationPositions = []
 
     | otherwise =
         [ StructuralPotential
             { potentialTechnique = LockedCandidates
-            , potentialPatternType = Just Claiming
+            , potentialPatternType = Just patternType
             , potentialSourceRegion = sourceRegion
             , potentialTargetRegion = Just targetRegion
-            , potentialPositions = candidatePositions
-            , potentialEliminationPositions = eliminations
+            , potentialPositions = selectedPositions
+            , potentialEliminationPositions =
+                eliminationPositions
             , potentialCandidates = [number]
             , potentialMissingConditions =
-                [ RemoveCandidateForPotential position number
-                | position <- outsidePositions
-                ]
+                [ CandidateMustBeAbsent position number ]
             }
+        | position <- selectedPositions
         ]
     where
+        candidatePositions =
+            filter
+                (\position -> hasCandidate state position number)
+                sourcePositions
+
         selectedPositions =
             filter (`elem` targetPositions) candidatePositions
 
         outsidePositions =
             filter (`notElem` targetPositions) candidatePositions
 
-        eliminations =
+        eliminationPositions =
             [ position
             | position <- targetPositions
-            , position `notElem` candidatePositions
+            , position `notElem` sourcePositions
             , hasCandidate state position number
             ]
 
 
 -- ============================================================
--- HELPERS
+-- GENERAL HELPERS
 -- ============================================================
 
--- Obtiene las casillas con candidatos dentro de una region.
+-- Obtiene las casillas vacias que tienen estado de candidatos
+-- dentro de una region.
 candidateCellsInRegion
     :: CandidateState
     -> Region
@@ -346,6 +668,26 @@ candidateCellsInRegion state region =
     | position <- regionPositions region
     , Just candidates <- [lookup position state]
     ]
+
+
+-- Genera todas las combinaciones de dos elementos.
+chooseTwo :: [a] -> [[a]]
+chooseTwo [] = []
+chooseTwo (first : rest) =
+    map (\second -> [first, second]) rest
+        ++ chooseTwo rest
+
+
+-- Genera todas las combinaciones de tres elementos.
+chooseThree :: [a] -> [[a]]
+chooseThree [] = []
+
+chooseThree (first : rest) =
+    [ [first, second, third]
+    | (second : remaining) <- tails rest
+    , third <- remaining
+    ]
+    ++ chooseThree rest
 
 
 -- Filas que atraviesan un bloque.
@@ -364,7 +706,7 @@ columnsInBlock blockIndex =
         startCol = (blockIndex `mod` 3) * 3
 
 
--- Bloques que atraviesan una fila o columna.
+-- Bloques que intersectan una fila o columna.
 blocksInRegion :: [Position] -> [Int]
 blocksInRegion positions =
     nub (map getPositionBlockIndex positions)
