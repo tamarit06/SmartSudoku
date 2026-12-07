@@ -39,6 +39,10 @@ common shared
         Sudoku.Logic.Techniques.LockedCandidates
         Sudoku.Logic.Techniques.NakedSingle
         Sudoku.Logic.Step
+         Sudoku.Evaluation.Types
+        Sudoku.Evaluation.LogicSolver
+        Sudoku.Evaluation.Classifier
+        Sudoku.Evaluation.Evaluator
 executable SmartSudoku
     import:           shared
     main-is:          Main.hs
@@ -72,6 +76,11 @@ test-suite SmartSudoku-tests
                       Sudoku.Logic.Techniques.HiddenSingle
                       Sudoku.Logic.Techniques.LockedCandidates
                       Sudoku.Logic.Techniques.NakedPair
+                      EvaluationTests
+                      Sudoku.Evaluation.Types
+                      Sudoku.Evaluation.LogicSolver
+                      Sudoku.Evaluation.Classifier
+                      Sudoku.Evaluation.Evaluator
     build-depends:    base, random
     default-language: Haskell2010
     ghc-options:      -Wall

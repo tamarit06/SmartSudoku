@@ -11,6 +11,8 @@ module Fixtures
     , duplicateBoard
     , countEmpty
     , givensPreserved
+      , expertPuzzle
+    , expertSolution
     ) where
 
 import Data.Char (isSpace)
@@ -167,3 +169,29 @@ givensPreserved puzzle (Just solution) =
         | (given, solved) <- zip (concat puzzle) (concat solution)
         , given /= Nothing
         ]
+-- Puzzle que las cuatro tecnicas no consiguen resolver (Experto).
+expertPuzzle :: Board
+expertPuzzle = fromRows
+    [ ".3..9...."
+    , "..5..364."
+    , ".2....3.1"
+    , "...2....5"
+    , ".64...92."
+    , "...1.4..."
+    , "..9...5.."
+    , "........3"
+    , "6.8..5..."
+    ]
+
+expertSolution :: Board
+expertSolution = fromRows
+    [ "436591287"
+    , "815723649"
+    , "927648351"
+    , "783269415"
+    , "164357928"
+    , "592184736"
+    , "379812564"
+    , "251476893"
+    , "648935172"
+    ]
