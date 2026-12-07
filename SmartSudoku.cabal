@@ -43,6 +43,8 @@ common shared
         Sudoku.Evaluation.LogicSolver
         Sudoku.Evaluation.Classifier
         Sudoku.Evaluation.Evaluator
+        Sudoku.Generator.Intelligent.Difficulty
+        Sudoku.Generator.Intelligent.Types
 executable SmartSudoku
     import:           shared
     main-is:          Main.hs
