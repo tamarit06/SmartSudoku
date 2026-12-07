@@ -1,4 +1,3 @@
-
 module Sudoku.Generator
     ( generateCompleteSudoku
     , generateSudoku
@@ -6,23 +5,15 @@ module Sudoku.Generator
     ) where
 
 import Sudoku.Types
-import Sudoku.Board (emptyBoard, getCell, setCell)
-import Sudoku.Candidates
-import Sudoku.Solver
-    ( solve
-    , countSolutions
-    , shuffleList
-    )
+import Sudoku.Generator.Complete (generateCompleteSudoku)
+import Sudoku.Generator.Removal (removeCells)
+import Sudoku.Random (shuffleList)
 
 
--- Genera un Sudoku completo y válido.
-generateCompleteSudoku :: IO (Maybe Board)
-generateCompleteSudoku =
-    solve emptyBoard
-
-
--- Genera un Sudoku con una cantidad objetivo
--- de casillas vacías.
+-- Genera un Sudoku con una cantidad objetivo de casillas vacias.
+-- Puede devolver menos casillas vacias que target: removeCells se
+-- detiene cuando ninguna casilla restante se puede quitar sin perder
+-- la unicidad de la solucion.
 generateSudoku :: Int -> IO (Maybe Board)
 generateSudoku target
     | target < 0 || target > boardSize * boardSize =
@@ -52,31 +43,3 @@ generateSudoku target
                             target
 
                 pure (Just generatedBoard)
-
-
--- Elimina números conservando la solución única.
-removeCells :: Board -> [Position] -> Int -> Board
-
-removeCells board _ target
-    | length (findEmptyCells board) >= target =
-        board
-
-removeCells board [] _ =
-    board
-
-removeCells board (position@(row, col) : rest) target =
-    case getCell board row col of
-
-        Just (Just _) ->
-            case setCell board row col Nothing of
-
-                Just candidateBoard ->
-                    if countSolutions candidateBoard == 1
-                        then removeCells candidateBoard rest target
-                        else removeCells board rest target
-
-                Nothing ->
-                    removeCells board rest target
-
-        _ ->
-            removeCells board rest target
