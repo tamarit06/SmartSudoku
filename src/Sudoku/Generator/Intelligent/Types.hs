@@ -4,9 +4,18 @@ module Sudoku.Generator.Intelligent.Types
     , Candidate(..)
     , SearchConfig(..)
     , GenerationResult(..)
+    , MissingCondition(..)
+    , StructuralPotential(..)
+    , OpportunityAnalysis(..)
     ) where
 
 import Sudoku.Types
+import Sudoku.Regions (Region)
+import Sudoku.Logic.Types
+    ( Technique
+    , LockedCandidateType
+    , LogicStep
+    )
 import Sudoku.Evaluation.Types
 
 
@@ -42,3 +51,29 @@ data GenerationResult
     | BestAvailable Board Evaluation
     | NoCandidateFound
     deriving (Eq, Show)
+
+
+-- Condicion que debe cumplirse para completar un patron.
+data MissingCondition
+    = RemoveCandidateForPotential Position Int
+    deriving (Eq, Show)
+
+
+-- Patron incompleto que podria convertirse en una tecnica aplicable.
+data StructuralPotential = StructuralPotential
+    { potentialTechnique           :: Technique
+    , potentialPatternType         :: Maybe LockedCandidateType
+    , potentialSourceRegion        :: Region
+    , potentialTargetRegion        :: Maybe Region
+    , potentialPositions           :: [Position]
+    , potentialEliminationPositions :: [Position]
+    , potentialCandidates          :: [Int]
+    , potentialMissingConditions   :: [MissingCondition]
+    } deriving (Eq, Show)
+
+
+-- Analisis completo de las posibilidades logicas de un tablero.
+data OpportunityAnalysis = OpportunityAnalysis
+    { actualOpportunities :: [LogicStep]
+    , structuralPotentials :: [StructuralPotential]
+    } deriving (Eq, Show)
