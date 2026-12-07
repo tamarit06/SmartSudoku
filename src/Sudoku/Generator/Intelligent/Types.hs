@@ -1,4 +1,3 @@
-
 module Sudoku.Generator.Intelligent.Types
     ( ClueChange(..)
     , Candidate(..)
@@ -7,6 +6,7 @@ module Sudoku.Generator.Intelligent.Types
     , MissingCondition(..)
     , StructuralPotential(..)
     , OpportunityAnalysis(..)
+    , CandidateRanking(..)
     ) where
 
 import Sudoku.Types
@@ -77,3 +77,25 @@ data OpportunityAnalysis = OpportunityAnalysis
     { actualOpportunities :: [LogicStep]
     , structuralPotentials :: [StructuralPotential]
     } deriving (Eq, Show)
+
+
+-- ============================================================
+-- RANKING
+-- ============================================================
+
+-- Los candidatos exactos tienen prioridad sobre los exploratorios.
+-- El orden de los campos determina el orden lexicografico.
+data CandidateRanking
+    = ExploratoryRanking
+        { rankingProximity       :: Int
+        , rankingStructural      :: Int
+        , rankingLogicalProgress :: Int
+        , rankingEvaluatorScore  :: Int
+        , rankingEmptyCells      :: Int
+        }
+    | ExactRanking
+        { rankingEmptyCells     :: Int
+        , rankingEvaluatorScore :: Int
+        }
+    deriving (Eq, Ord, Show)
+

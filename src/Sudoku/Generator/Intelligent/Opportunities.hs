@@ -4,7 +4,7 @@ module Sudoku.Generator.Intelligent.Opportunities
     , analyzeCandidateState
     ) where
 
-import Data.List (intersect, nub)
+import Data.List (intersect, nub,tails)
 
 import Sudoku.Types
 import Sudoku.Regions
@@ -68,7 +68,7 @@ findNakedPairPotentials state =
             let cells = candidateCellsInRegion state region
             in
                 [ potential
-                | (firstPosition, firstCandidates) : rest <- [cells]
+                | (firstPosition, firstCandidates) : rest <- tails cells
                 , (secondPosition, secondCandidates) <- rest
                 , potential <- buildNakedPairPotentials
                     region

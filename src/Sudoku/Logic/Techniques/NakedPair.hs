@@ -4,7 +4,7 @@ module Sudoku.Logic.Techniques.NakedPair
     , findAllNakedPairs
     ) where
 
-import Data.List (sort)
+import Data.List (sort, tails)
 import Data.Maybe (listToMaybe)
 
 import Sudoku.Types
@@ -23,6 +23,7 @@ findAllNakedPairs state =
 
 
 -- Busca todos los pares validos de una region.
+
 findNakedPairsInRegion :: CandidateState -> Region -> [LogicStep]
 findNakedPairsInRegion state region =
     [ LogicStep
@@ -30,10 +31,18 @@ findNakedPairsInRegion state region =
         , stepRegion = Just region
         , stepEffect = Elimination eliminations
         }
-    | (firstPosition, firstCandidates) : rest <- [regionCells]
+    |   (firstPosition, firstCandidates) : rest <- tails regionCells
     , (secondPosition, secondCandidates) <- rest
     , length firstCandidates == 2
     , sort firstCandidates == sort secondCandidates
+
+        -- El par debe aparecer exactamente en dos casillas.
+    , length
+        [ ()
+        | (_, candidates) <- regionCells
+        , sort candidates == sort firstCandidates
+        ] == 2
+
     , let pairCandidates = firstCandidates
     , let eliminations =
             [ (position, number)
@@ -51,6 +60,7 @@ findNakedPairsInRegion state region =
             | position <- regionPositions region
             , Just candidates <- [getCandidatesFromState position state]
             ]
+
 
 
 -- Conserva la interfaz utilizada por el solucionador.
