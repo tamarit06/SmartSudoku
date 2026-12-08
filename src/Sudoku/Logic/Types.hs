@@ -62,3 +62,4 @@ data LockedCandidate = LockedCandidate
     , lockedSourcePositions :: [Position]
     , lockedEliminationPositions :: [Position]
     } deriving (Eq, Show)
+

@@ -27,7 +27,6 @@ data ClueChange
     deriving (Eq, Show)
 
 
--- Representa un tablero que el generador esta explorando.
 data Candidate = Candidate
     { candidateBoard      :: Board
     , candidateEvaluation :: Evaluation
@@ -35,14 +34,13 @@ data Candidate = Candidate
     , candidateScore      :: Int
     , candidateHistory    :: [ClueChange]
     } deriving (Eq, Show)
-
-
 -- Limites que controlan la busqueda inteligente.
 data SearchConfig = SearchConfig
-    { beamWidth       :: Int
-    , maxDepth        :: Int
-    , maxEvaluations  :: Int
-    , maxRestarts     :: Int
+    { beamWidth      :: Int
+    , maxDepth       :: Int
+    , maxEvaluations :: Int
+    , maxRestarts    :: Int
+    , maxMoves       :: Int
     } deriving (Eq, Show)
 
 
@@ -84,23 +82,23 @@ data OpportunityAnalysis = OpportunityAnalysis
 -- RANKING
 -- ============================================================
 
--- Los candidatos exactos tienen prioridad sobre los exploratorios.
--- El orden de los campos determina el orden lexicografico.
+
+-- El orden de constructores y campos define cuál es mejor.
 data CandidateRanking
-    = ExploratoryRanking
-        { rankingProximity       :: Int
-        , rankingStructural      :: Int
-        , rankingLogicalProgress :: Int
-        , rankingEvaluatorScore  :: Int
-        , rankingEmptyCells      :: Int
-        }
-    | ExactRanking
-        { rankingEmptyCells     :: Int
-        , rankingEvaluatorScore :: Int
-        }
+    = TooHard Int Int              -- progreso, -(pasos prohibidos)
+    | OnTrack Int Int Int Int Int  -- proximidad, potenciales, progreso, score, vacías
     deriving (Eq, Ord, Show)
+
+
 
 data GenerationObjective
     = IncreaseDifficulty
     | DecreaseDifficulty
     deriving (Eq, Show)
+data SearchOutcome
+    = Found Candidate
+    | Closest CandidateRanking Candidate
+    deriving (Eq, Show)
+
+
+type ClueMove = [ClueChange]

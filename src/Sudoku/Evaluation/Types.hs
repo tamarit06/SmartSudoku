@@ -14,7 +14,6 @@ data Difficulty
     = Easy
     | Medium
     | Hard
-    | Expert
     deriving (Eq, Ord, Show, Enum, Bounded)
 
 
@@ -49,3 +48,4 @@ data EvaluationError
     | NoSolution
     | MultipleSolutions
     deriving (Eq, Show)
+

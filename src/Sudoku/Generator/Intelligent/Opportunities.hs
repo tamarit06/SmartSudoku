@@ -461,7 +461,8 @@ buildLockedCreationPotentials
             }
         | selectedPositions <- chooseTwo intersectionPositions
                 ++ chooseThree intersectionPositions
-
+        
+        , all (\position -> isJust (lookup position state)) selectedPositions
         -- El numero debe tener ya algun candidato en la region origen:
         -- si no, esta colocado alli y el patron es inalcanzable.
         , not (null existingPositions)
@@ -471,7 +472,7 @@ buildLockedCreationPotentials
 
         -- Solo interesa un patron que aun necesite crearse.
         , any
-    (\position -> not (hasCandidate state position number))
+      (\position -> not (hasCandidate state position number))
     selectedPositions
 
         -- El patron debe producir eliminaciones reales.

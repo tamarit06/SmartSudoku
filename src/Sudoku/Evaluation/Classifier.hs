@@ -22,7 +22,7 @@ difficultyLimit :: Difficulty -> Technique
 difficultyLimit Easy   = HiddenSingle
 difficultyLimit Medium = LockedCandidates
 difficultyLimit Hard   = NakedPair
-difficultyLimit Expert = maxBound
+
 
 
 -- Tecnica mas avanzada usada en una lista de pasos.
@@ -32,12 +32,10 @@ hardestTechnique steps = Just (maximum (map stepTechnique steps))
 
 
 -- Clasifica una ejecucion logica.
--- Si no se resuelve del todo con las tecnicas disponibles, es Experto.
-classify :: LogicRun -> Difficulty
+classify :: LogicRun -> Maybe Difficulty
 classify run =
     case runOutcome run of
         SolvedByLogic ->
-            maybe Easy techniqueDifficulty (hardestTechnique (runSteps run))
-
-        _ ->
-            Expert
+            Just (maybe Easy techniqueDifficulty
+                        (hardestTechnique (runSteps run)))
+        _ -> Nothing

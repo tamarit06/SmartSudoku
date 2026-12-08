@@ -4,6 +4,8 @@ module Sudoku.Generator.Intelligent.Difficulty
     , difficultyProfile
     , allowedTechniques
     , matchesDifficultyProfile
+    ,isTooHard
+    ,objectiveFor
     ) where
 
 import Sudoku.Logic.Types (Technique(..), LogicStep(..))
@@ -13,6 +15,8 @@ import Sudoku.Evaluation.Types
     , LogicOutcome(..)
     )
 import Sudoku.Evaluation.Classifier (difficultyLimit)
+
+import Sudoku.Generator.Intelligent.Types (GenerationObjective(..))
 
 
 -- Condiciones logicas que debe cumplir una dificultad.
@@ -51,3 +55,16 @@ matchesDifficultyProfile profile evaluation =
         permitted = allowedTechniques (profileDifficulty profile)
         techniquesUsed = map stepTechnique (evaluationSteps evaluation)
         required = profileRequiredAny profile
+
+isTooHard :: DifficultyProfile -> Evaluation -> Bool
+isTooHard profile evaluation =
+    evaluationOutcome evaluation /= SolvedByLogic
+        || any ((`notElem` permitted) . stepTechnique)
+               (evaluationSteps evaluation)
+  where
+    permitted = allowedTechniques (profileDifficulty profile)
+
+objectiveFor :: DifficultyProfile -> Evaluation -> GenerationObjective
+objectiveFor profile evaluation
+    | isTooHard profile evaluation = DecreaseDifficulty
+    | otherwise                    = IncreaseDifficulty

@@ -5,13 +5,11 @@ module Sudoku.Generator.Intelligent.Heuristic
     , logicalProgress
     ) where
 
-
-
 import Sudoku.Types
 import Sudoku.Logic.Types
-    ( Technique
-    , LogicStep(..)
+    ( LogicStep(..)
     , StepEffect(..)
+    , stepTechnique
     )
 import Sudoku.Evaluation.Types
     ( Evaluation(..)
@@ -23,8 +21,14 @@ import Sudoku.Generator.Intelligent.Types
     , CandidateRanking(..)
     , OpportunityAnalysis(..)
     , StructuralPotential(..)
+    , GenerationObjective(..)
     )
 import Sudoku.Generator.Intelligent.Difficulty
+    ( DifficultyProfile(..)
+    , allowedTechniques
+    , matchesDifficultyProfile
+    , isTooHard
+    )
 import Sudoku.Generator.Intelligent.Opportunities
 
 
@@ -32,13 +36,16 @@ import Sudoku.Generator.Intelligent.Opportunities
 -- COMPATIBILIDAD
 -- ============================================================
 
--- Comprueba si un candidato ya ha superado la dificultad solicitada.
+-- Comprueba si una evaluacion utiliza tecnicas superiores
+-- a las permitidas por el perfil solicitado.
 isOverDifficulty :: DifficultyProfile -> Evaluation -> Bool
+
 isOverDifficulty profile evaluation =
     evaluationOutcome evaluation == SolvedByLogic
         && any exceedsLimit techniquesUsed
     where
-        permitted = allowedTechniques (profileDifficulty profile)
+        permitted =
+            allowedTechniques (profileDifficulty profile)
 
         techniquesUsed =
             map stepTechnique (evaluationSteps evaluation)
@@ -51,74 +58,107 @@ isOverDifficulty profile evaluation =
 -- RANKING DE CANDIDATOS
 -- ============================================================
 
--- Calcula el ranking de un candidato.
--- Nothing significa que no debe continuar en la busqueda.
+-- Clasifica y puntua un candidato segun el objetivo
+-- actual de la generacion.
+--
+-- Nothing significa que el candidato debe descartarse.
+
 rankCandidate
-    :: DifficultyProfile
+    :: GenerationObjective
+    -> DifficultyProfile
     -> Candidate
     -> OpportunityAnalysis
     -> Maybe CandidateRanking
 
-rankCandidate profile candidate analysis
-    | isOverDifficulty profile evaluation =
-        Nothing
+rankCandidate
+    :: GenerationObjective
+    -> DifficultyProfile
+    -> Candidate
+    -> OpportunityAnalysis
+    -> Maybe CandidateRanking
 
+rankCandidate objective profile candidate analysis
     | evaluationOutcome evaluation == Contradiction =
         Nothing
 
-    | matchesDifficultyProfile profile evaluation =
-        Just ExactRanking
-            { rankingEmptyCells = countEmptyCells board
-            , rankingEvaluatorScore = evaluationScore evaluation
-            }
+    | objective == IncreaseDifficulty && tooHard =
+        Nothing
+
+    | objective == DecreaseDifficulty && tooHard =
+        Just (TooHard
+            (negate forbiddenSteps)
+            progress
+        )
 
     | otherwise =
-        Just ExploratoryRanking
-            { rankingProximity =
-                techniqueProximity profile evaluation analysis
+        Just (OnTrack
+            proximity
+            potentialCount
+            progress
+            (evaluationScore evaluation)
+            emptyCells
+        )
 
-            , rankingStructural =
-                structuralPotentialCount profile analysis
-
-            , rankingLogicalProgress =
-                logicalProgress candidate
-
-            , rankingEvaluatorScore =
-                evaluationScore evaluation
-
-            , rankingEmptyCells =
-                countEmptyCells board
-            }
     where
         evaluation = candidateEvaluation candidate
-        board = candidateBoard candidate
 
+        progress = logicalProgress candidate
+
+        emptyCells = countEmptyCells (candidateBoard candidate)
+
+        permitted = allowedTechniques (profileDifficulty profile)
+
+        tooHard = isTooHard profile evaluation
+
+        forbiddenSteps =
+            length
+                [ ()
+                | step <- evaluationSteps evaluation
+                , stepTechnique step `notElem` permitted
+                ]
+
+        proximity =
+            techniqueProximity
+                objective profile evaluation analysis
+
+        potentialCount =
+            case objective of
+                IncreaseDifficulty ->
+                    structuralPotentialCount
+                        profile analysis
+
+                DecreaseDifficulty ->
+                    negate (length (structuralPotentials analysis))
 
 -- ============================================================
 -- PROXIMIDAD A LA DIFICULTAD
 -- ============================================================
 
--- Mide que tan cerca esta el candidato de utilizar la tecnica
--- caracteristica de la dificultad solicitada.
+-- Mide la cercania del candidato a utilizar alguna
+-- de las tecnicas requeridas por el perfil.
 --
 -- 3: ya utilizo una tecnica requerida.
--- 2: tiene una oportunidad real de utilizarla.
--- 1: tiene un potencial estructural.
--- 0: todavia no presenta ninguna de las anteriores.
+-- 2: existe una oportunidad real de aplicarla.
+-- 1: existe un potencial estructural para crearla.
+-- 0: no existe ninguna de las anteriores.
+
 techniqueProximity
-    :: DifficultyProfile
+    :: GenerationObjective
+    -> DifficultyProfile
     -> Evaluation
     -> OpportunityAnalysis
     -> Int
 
-techniqueProximity profile evaluation analysis
+techniqueProximity objective profile evaluation analysis
     | any (`elem` required) techniquesUsed = 3
 
     | any isRequiredOpportunity actual = 2
 
-    | any isRequiredPotential potentials = 1
+    | objective == IncreaseDifficulty
+        && any isRequiredPotential potentials = 1
 
     | otherwise = 0
+
     where
         required = profileRequiredAny profile
 
@@ -136,7 +176,13 @@ techniqueProximity profile evaluation analysis
             potentialTechnique potential `elem` required
 
 
--- Cuenta los potenciales estructurales relacionados con la dificultad.
+-- ============================================================
+-- POTENCIALES ESTRUCTURALES
+-- ============================================================
+
+-- Cuenta los potenciales relacionados con las tecnicas
+-- requeridas por el perfil.
+
 structuralPotentialCount
     :: DifficultyProfile
     -> OpportunityAnalysis
@@ -154,15 +200,18 @@ structuralPotentialCount profile analysis =
 -- PROGRESO LOGICO
 -- ============================================================
 
--- Calcula el porcentaje de casillas vacias que el solucionador
--- ha conseguido completar mediante tecnicas logicas.
+-- Calcula el porcentaje de casillas vacias que el
+-- solucionador ha conseguido completar logicamente.
+
 logicalProgress :: Candidate -> Int
+
 logicalProgress candidate
     | initialEmptyCells == 0 = 100
 
     | otherwise =
         min 100
             (placements * 100 `div` initialEmptyCells)
+
     where
         initialEmptyCells =
             countEmptyCells (candidateBoard candidate)
@@ -170,7 +219,8 @@ logicalProgress candidate
         placements =
             length
                 [ ()
-                | step <- evaluationSteps (candidateEvaluation candidate)
+                | step <- evaluationSteps
+                    (candidateEvaluation candidate)
                 , Placement _ <- [stepEffect step]
                 ]
 
@@ -180,7 +230,9 @@ logicalProgress candidate
 -- ============================================================
 
 -- Cuenta las casillas vacias de un tablero.
+
 countEmptyCells :: Board -> Int
+
 countEmptyCells board =
     length
         [ ()
