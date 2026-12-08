@@ -7,6 +7,7 @@ import LogicTests (logicSuites)
 import EvaluationTests (evaluationSuites)
 import IntelligentTests (intelligentSuites)
 import OpportunitiesTests (opportunitiesSuites)
+import MovesTests(movesSuites)
 
 
 main :: IO ()
@@ -18,4 +19,6 @@ main =
             ++ evaluationSuites
             ++ intelligentSuites
             ++ opportunitiesSuites
+                ++ movesSuites
+        
         )
