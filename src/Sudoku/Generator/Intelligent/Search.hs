@@ -1,3 +1,4 @@
+
 module Sudoku.Generator.Intelligent.Search
     ( search
     ) where
@@ -10,12 +11,12 @@ import Sudoku.Types (Board)
 import Sudoku.Evaluation.Evaluator (evaluate)
 import Sudoku.Evaluation.Types
     ( Evaluation(..)
-    , EvaluationError
     )
 
 import Sudoku.Generator.Intelligent.Types
     ( Candidate(..)
     , CandidateRanking
+    , ClueChange(..)
     , GenerationObjective(..)
     , GenerationResult(..)
     , SearchConfig(..)
@@ -37,28 +38,11 @@ import Sudoku.Generator.Intelligent.Moves
 
 import Sudoku.Generator.Intelligent.Heuristic
     ( rankCandidate
-    , isOverDifficulty
     )
 
 
--- Un candidato junto con su ranking heuristico.
 type RankedCandidate = (Candidate, Maybe CandidateRanking)
 
-
--- Estado acumulado durante una busqueda.
---
--- evaluationsUsed:
---     cantidad de evaluaciones realizadas por Search.
---
--- visitedBoards:
---     tableros que ya fueron procesados, incluso si no
---     pudieron evaluarse correctamente.
---
--- nextFrontier:
---     candidatos generados para la siguiente iteracion.
---
--- bestCandidate:
---     mejor candidato encontrado hasta el momento.
 type SearchState =
     ( Int
     , [Board]
@@ -67,13 +51,8 @@ type SearchState =
     )
 
 
--- Busca un tablero que cumpla exactamente el perfil solicitado.
---
--- La solucion completa se utiliza para restaurar pistas.
--- El candidato inicial ya debe contener una evaluacion valida.
---
--- Search termina inmediatamente cuando encuentra el primer
--- candidato que cumple el perfil de dificultad.
+-- | Inicia la búsqueda de un tablero que cumpla
+-- exactamente el perfil de dificultad solicitado.
 search
     :: Board
     -> Candidate
@@ -83,62 +62,55 @@ search
     -> GenerationResult
 
 search solution initial objective profile config
+    | matchesDifficultyProfile profile initialEvaluation =
+        ExactDifficulty initialBoard initialEvaluation
 
-    -- No necesitamos buscar si el candidato inicial ya sirve.
-    | matchesDifficultyProfile profile (candidateEvaluation initial) =
-        ExactDifficulty
-            (candidateBoard initial)
-            (candidateEvaluation initial)
-
-    -- Sin espacio en la frontera no podemos continuar.
     | beamWidth config <= 0 =
-        bestResult initial
+        BestAvailable initialBoard initialEvaluation
+
+    | maxDepth config <= 0 =
+        BestAvailable initialBoard initialEvaluation
+
+    | maxMoves config <= 0 =
+        BestAvailable initialBoard initialEvaluation
+
+    | otherwise =
+        searchLevels
+            solution
+            objective
+            profile
+            config
+            0
+            initialFrontier
+            initialState
+
+  where
+    initialBoard = candidateBoard initial
+    initialEvaluation = candidateEvaluation initial
+
+    initialAnalysis =
+        analyzeOpportunities objective profile initialBoard
+
+    initialRanking =
+        rankCandidate objective profile initial initialAnalysis
+
+    initialEntry = (initial, initialRanking)
+
+    initialFrontier
+        | isJust initialRanking = [initialEntry]
+        | otherwise = []
 
     -- El candidato inicial ya fue evaluado por Intelligent.
-    -- Por eso no cuenta dentro de maxEvaluations.
-    | otherwise =
-        let initialAnalysis =
-                analyzeOpportunities
-                    objective
-                    profile
-                    (candidateBoard initial)
-
-            initialRanking =
-                rankCandidate
-                    profile
-                    initial
-                    initialAnalysis
-
-            initialEntry =
-                (initial, initialRanking)
-
-            initialFrontier =
-                if shouldKeep initial objective profile initialRanking
-                    then [initialEntry]
-                    else []
-
-            initialState =
-                ( 0
-                , [candidateBoard initial]
-                , []
-                , initialEntry
-                )
-
-        in
-            searchLevels
-                solution
-                objective
-                profile
-                config
-                0
-                initialFrontier
-                initialState
+    -- Por eso no consume maxEvaluations.
+    initialState =
+        ( 0
+        , [initialBoard]
+        , []
+        , initialEntry
+        )
 
 
--- Explora la frontera por niveles.
---
--- Cada nivel expande los candidatos de la frontera actual
--- y construye una nueva frontera limitada por beamWidth.
+-- | Controla los niveles de la búsqueda.
 searchLevels
     :: Board
     -> GenerationObjective
@@ -156,45 +128,48 @@ searchLevels solution objective profile config depth frontier state
     | depth >= maxDepth config =
         resultFromState state
 
-    | evaluationsUsed state >= maxEvaluations config =
+    | evaluationsUsed >= maxEvaluations config =
         resultFromState state
 
     | otherwise =
         case expandFrontier
-            solution
-            objective
-            profile
-            config
-            frontier
-            state
-        of
-            -- Se encontro una solucion exacta.
-            -- No se siguen explorando otros candidatos.
+                solution
+                objective
+                profile
+                config
+                frontier
+                state of
+
             Left result ->
                 result
 
-            -- No se encontro una solucion exacta en este nivel.
-            Right newState ->
-                let nextFrontier =
+            Right expandedState ->
+                let nextCandidates =
                         selectBestCandidates
                             (beamWidth config)
-                            (nextCandidates newState)
+                            (nextFrontier expandedState)
+
+                    nextState =
+                        clearNextFrontier expandedState
 
                 in
-                    searchLevels
-                        solution
-                        objective
-                        profile
-                        config
-                        (depth + 1)
-                        nextFrontier
-                        (clearNextFrontier newState)
+                    if null nextCandidates
+                        then resultFromState nextState
+                        else
+                            searchLevels
+                                solution
+                                objective
+                                profile
+                                config
+                                (depth + 1)
+                                nextCandidates
+                                nextState
+
+  where
+    evaluationsUsed = stateEvaluations state
 
 
--- Expande todos los candidatos de la frontera actual.
---
--- La expansion se realiza secuencialmente para poder detener
--- inmediatamente la busqueda cuando aparece una solucion exacta.
+-- | Expande todos los candidatos del nivel actual.
 expandFrontier
     :: Board
     -> GenerationObjective
@@ -204,54 +179,58 @@ expandFrontier
     -> SearchState
     -> Either GenerationResult SearchState
 
-expandFrontier _ _ _ config _ state
-    | evaluationsUsed state >= maxEvaluations config =
-        Right state
+expandFrontier solution objective profile config frontier state =
+    expandParents frontier state
 
-expandFrontier _ _ _ _ [] state =
-    Right state
+  where
+    expandParents [] currentState =
+        Right currentState
 
-expandFrontier solution objective profile config
-    ((parent, _) : remaining)
-    state =
+    expandParents ((parent, _):remaining) currentState
+        | stateEvaluations currentState >= maxEvaluations config =
+            Right currentState
 
-        let analysis =
-                analyzeOpportunities
-                    objective
-                    profile
-                    (candidateBoard parent)
+        | otherwise =
+            let parentBoard = candidateBoard parent
 
-            moves =
-                generateMoves
-                    objective
-                    solution
-                    parent
-                    analysis
+                analysis =
+                    analyzeOpportunities
+                        objective
+                        profile
+                        parentBoard
 
-        in
-            case expandMoves
-                solution
-                objective
-                profile
-                config
-                parent
-                moves
-                state
-            of
-                Left result ->
-                    Left result
+                availableMoves =
+                    generateMoves
+                        objective
+                        solution
+                        parent
+                        analysis
 
-                Right updatedState ->
-                    expandFrontier
+                -- maxMoves limita los sucesores explorados
+                -- para ESTE candidato padre.
+                limitedMoves =
+                    take
+                        (max 0 (maxMoves config))
+                        availableMoves
+
+            in
+                case expandMoves
                         solution
                         objective
                         profile
                         config
-                        remaining
-                        updatedState
+                        parent
+                        limitedMoves
+                        currentState of
+
+                    Left result ->
+                        Left result
+
+                    Right updatedState ->
+                        expandParents remaining updatedState
 
 
--- Aplica y evalua los movimientos de un candidato.
+-- | Aplica y evalúa los movimientos de un candidato padre.
 expandMoves
     :: Board
     -> GenerationObjective
@@ -262,246 +241,242 @@ expandMoves
     -> SearchState
     -> Either GenerationResult SearchState
 
-expandMoves _ _ _ config _ _ state
-    | evaluationsUsed state >= maxEvaluations config =
+expandMoves solution objective profile config parent moves state
+    | null moves =
         Right state
 
-expandMoves _ _ _ _ _ [] state =
-    Right state
+    | stateEvaluations state >= maxEvaluations config =
+        Right state
 
-expandMoves solution objective profile config parent
-    (change : remaining)
-    state =
+    | otherwise =
+        let change = head moves
+            remainingMoves = tail moves
 
-        case applyClueChange (candidateBoard parent) change of
+            parentBoard = candidateBoard parent
 
-            -- El cambio no puede aplicarse.
-            Nothing ->
-                expandMoves
-                    solution
-                    objective
-                    profile
-                    config
-                    parent
-                    remaining
-                    state
+        in
+            case applyClueChange parentBoard change of
 
-            Just newBoard
-
-                -- No volvemos a explorar un tablero visitado.
-                | newBoard `elem` visitedBoards state ->
+                Nothing ->
                     expandMoves
                         solution
                         objective
                         profile
                         config
                         parent
-                        remaining
+                        remainingMoves
                         state
 
-                | otherwise ->
+                Just newBoard
+                    | newBoard `elem` stateVisited state ->
+                        expandMoves
+                            solution
+                            objective
+                            profile
+                            config
+                            parent
+                            remainingMoves
+                            state
 
-                    let stateWithVisited =
-                            markVisited newBoard state
+                    | otherwise ->
+                        let evaluatedState =
+                                incrementEvaluations
+                                    (markVisited newBoard state)
 
-                        stateWithEvaluation =
-                            incrementEvaluations stateWithVisited
+                        in
+                            case evaluate newBoard of
 
-                    in
-                        case evaluate newBoard of
+                                Left _ ->
+                                    expandMoves
+                                        solution
+                                        objective
+                                        profile
+                                        config
+                                        parent
+                                        remainingMoves
+                                        evaluatedState
 
-                            -- Un tablero invalido, sin solucion
-                            -- o con multiples soluciones se descarta.
-                            Left _ ->
-                                expandMoves
-                                    solution
-                                    objective
-                                    profile
-                                    config
-                                    parent
-                                    remaining
-                                    stateWithEvaluation
+                                Right evaluation ->
+                                    let candidate =
+                                            Candidate
+                                                { candidateBoard = newBoard
+                                                , candidateEvaluation = evaluation
+                                                , candidateDepth =
+                                                    candidateDepth parent + 1
+                                                , candidateScore =
+                                                    evaluationScore evaluation
+                                                , candidateHistory =
+                                                    candidateHistory parent
+                                                        ++ [change]
+                                                }
 
-                            Right evaluation ->
-
-                                let candidate =
-                                        Candidate
-                                            { candidateBoard = newBoard
-                                            , candidateEvaluation = evaluation
-                                            , candidateDepth =
-                                                candidateDepth parent + 1
-                                            , candidateScore =
-                                                evaluationScore evaluation
-                                            , candidateHistory =
-                                                candidateHistory parent ++ [change]
-                                            }
-
-                                in
-                                    -- La primera solucion exacta
-                                    -- termina inmediatamente Search.
-                                    if matchesDifficultyProfile profile evaluation
-                                        then
-                                            Left
-                                                (ExactDifficulty
-                                                    newBoard
-                                                    evaluation)
-
-                                        else
-                                            let analysis =
-                                                    analyzeOpportunities
-                                                        objective
-                                                        profile
+                                    in
+                                        if matchesDifficultyProfile
+                                                profile
+                                                evaluation
+                                            then
+                                                Left
+                                                    (ExactDifficulty
                                                         newBoard
+                                                        evaluation
+                                                    )
 
-                                                ranking =
-                                                    rankCandidate
-                                                        profile
-                                                        candidate
-                                                        analysis
+                                            else
+                                                let analysis =
+                                                        analyzeOpportunities
+                                                            objective
+                                                            profile
+                                                            newBoard
 
-                                                entry =
-                                                    (candidate, ranking)
+                                                    ranking =
+                                                        rankCandidate
+                                                            objective
+                                                            profile
+                                                            candidate
+                                                            analysis
 
-                                                keep =
-                                                    shouldKeep
-                                                        candidate
+                                                    updatedState =
+                                                        if shouldKeep ranking
+                                                            then
+                                                                addCandidate
+                                                                    (candidate, ranking)
+                                                                    evaluatedState
+                                                            else
+                                                                evaluatedState
+
+                                                in
+                                                    expandMoves
+                                                        solution
                                                         objective
                                                         profile
-                                                        ranking
-
-                                                updatedState =
-                                                    if keep
-                                                        then
-                                                            addCandidate
-                                                                entry
-                                                                stateWithEvaluation
-                                                        else
-                                                            stateWithEvaluation
-
-                                            in
-                                                expandMoves
-                                                    solution
-                                                    objective
-                                                    profile
-                                                    config
-                                                    parent
-                                                    remaining
-                                                    updatedState
+                                                        config
+                                                        parent
+                                                        remainingMoves
+                                                        updatedState
 
 
--- Decide si un candidato puede continuar en la busqueda.
---
--- Normalmente se conserva si la heuristica le asigna un ranking.
---
--- Excepcion:
--- Al disminuir la dificultad, un candidato por encima del
--- limite debe conservarse aunque la heuristica devuelva Nothing.
--- Necesitamos poder restaurar pistas para hacerlo mas sencillo.
-shouldKeep
-    :: Candidate
-    -> GenerationObjective
-    -> DifficultyProfile
-    -> Maybe CandidateRanking
-    -> Bool
-
-shouldKeep candidate objective profile ranking =
-    isJust ranking
-    ||
-    ( objective == DecreaseDifficulty
-        && isOverDifficulty
-            profile
-            (candidateEvaluation candidate)
-    )
+-- | Un candidato solo se conserva si tiene un ranking válido.
+-- Los candidatos demasiado difíciles deben recibir TooHard
+-- desde Heuristic cuando se está disminuyendo la dificultad.
+shouldKeep :: Maybe CandidateRanking -> Bool
+shouldKeep = isJust
 
 
--- Conserva los mejores candidatos segun el ranking heuristico.
---
--- CandidateRanking deriva Ord. Se ordena de mayor a menor
--- para priorizar los candidatos con mejor ranking.
+-- | Selecciona los mejores candidatos para el siguiente nivel.
 selectBestCandidates
     :: Int
     -> [RankedCandidate]
     -> [RankedCandidate]
 
 selectBestCandidates limit =
-    take limit . sortBy compareRanking
-    where
-        compareRanking (_, rankingA) (_, rankingB) =
-            compare rankingB rankingA
+    take (max 0 limit)
+        . sortBy compareRanking
+
+  where
+    compareRanking (_, rankingA) (_, rankingB) =
+        compare rankingB rankingA
 
 
--- Obtiene el resultado final a partir del mejor candidato.
+-- | Construye el resultado cuando la búsqueda termina
+-- sin encontrar una dificultad exacta.
 resultFromState :: SearchState -> GenerationResult
 resultFromState state =
-    let (candidate, _) = bestCandidate state
+    let (best, _) = stateBest state
     in
-        bestResult candidate
+        BestAvailable
+            (candidateBoard best)
+            (candidateEvaluation best)
 
 
-bestResult :: Candidate -> GenerationResult
-bestResult candidate =
-    BestAvailable
-        (candidateBoard candidate)
-        (candidateEvaluation candidate)
+-- | Actualiza el mejor candidato encontrado.
+addCandidate
+    :: RankedCandidate
+    -> SearchState
+    -> SearchState
+
+addCandidate entry state =
+    let currentNext = nextFrontier state
+        currentBest = stateBest state
+
+        updatedBest =
+            preferBest entry currentBest
+
+    in
+        setNextFrontier (entry : currentNext)
+            (setBest updatedBest state)
 
 
--- Actualiza el mejor candidato encontrado.
---
--- Un candidato con ranking siempre es preferible a uno sin ranking.
--- Si ambos tienen ranking, se conserva el de mayor valor.
+-- | Compara dos candidatos usando sus rankings.
 preferBest
     :: RankedCandidate
     -> RankedCandidate
     -> RankedCandidate
 
-preferBest newEntry@(_, newRanking) oldEntry@(_, oldRanking)
-    | newRanking > oldRanking =
-        newEntry
+preferBest newEntry@(_, newRanking) oldEntry@(_, oldRanking) =
+    case (newRanking, oldRanking) of
 
-    | otherwise =
-        oldEntry
+        (Just newScore, Just oldScore)
+            | newScore > oldScore -> newEntry
+            | otherwise -> oldEntry
 
+        (Just _, Nothing) ->
+            newEntry
 
--- Agrega un candidato a la siguiente frontera y actualiza
--- el mejor candidato encontrado.
+        (Nothing, Just _) ->
+            oldEntry
 
-addCandidate :: RankedCandidate -> SearchState -> SearchState
-addCandidate entry (used, visited, next, best) =
-    ( used
-    , visited
-    , entry : next
-    , preferBest entry best
-    )
+        (Nothing, Nothing) ->
+            oldEntry
 
 
--- Elimina la frontera temporal una vez seleccionados
--- los candidatos que continuaran en el siguiente nivel.
-clearNextFrontier :: SearchState -> SearchState
-clearNextFrontier (used, visited, _, best) =
-    (used, visited, [], best)
-
-
--- Actualiza el estado al registrar un tablero visitado.
+-- | Marca un tablero como visitado.
 markVisited :: Board -> SearchState -> SearchState
-markVisited board (used, visited, next, best) =
-    (used, board : visited, next, best)
+markVisited board (evaluations, visited, next, best) =
+    (evaluations, board : visited, next, best)
 
 
--- Incrementa el numero de evaluaciones realizadas.
+-- | Incrementa el número de evaluaciones realizadas.
 incrementEvaluations :: SearchState -> SearchState
-incrementEvaluations (used, visited, next, best) =
-    (used + 1, visited, next, best)
+incrementEvaluations (evaluations, visited, next, best) =
+    (evaluations + 1, visited, next, best)
 
 
--- Acceso a los componentes del estado.
-evaluationsUsed :: SearchState -> Int
-evaluationsUsed (used, _, _, _) = used
+-- | Limpia los candidatos del siguiente nivel.
+clearNextFrontier :: SearchState -> SearchState
+clearNextFrontier (evaluations, visited, _, best) =
+    (evaluations, visited, [], best)
 
-visitedBoards :: SearchState -> [Board]
-visitedBoards (_, visited, _, _) = visited
 
-nextCandidates :: SearchState -> [RankedCandidate]
-nextCandidates (_, _, next, _) = next
+-- SearchState accessors
 
-bestCandidate :: SearchState -> RankedCandidate
-bestCandidate (_, _, _, best) = best
+stateEvaluations :: SearchState -> Int
+stateEvaluations (evaluations, _, _, _) = evaluations
+
+stateVisited :: SearchState -> [Board]
+stateVisited (_, visited, _, _) = visited
+
+nextFrontier :: SearchState -> [RankedCandidate]
+nextFrontier (_, _, next, _) = next
+
+stateBest :: SearchState -> RankedCandidate
+stateBest (_, _, _, best) = best
+
+
+-- SearchState updates
+
+setNextFrontier
+    :: [RankedCandidate]
+    -> SearchState
+    -> SearchState
+
+setNextFrontier next (evaluations, visited, _, best) =
+    (evaluations, visited, next, best)
+
+
+setBest
+    :: RankedCandidate
+    -> SearchState
+    -> SearchState
+
+setBest best (evaluations, visited, next, _) =
+    (evaluations, visited, next, best)
