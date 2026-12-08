@@ -48,6 +48,8 @@ common shared
         Sudoku.Generator.Intelligent.Opportunities
         Sudoku.Generator.Intelligent.Heuristic
         Sudoku.Generator.Intelligent.Moves
+        Sudoku.Generator.Intelligent.Search
+        Sudoku.Generator.Intelligent.Intelligent
 executable SmartSudoku
     import:           shared
     main-is:          Main.hs
