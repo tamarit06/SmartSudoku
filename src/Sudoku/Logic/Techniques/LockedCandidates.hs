@@ -1,5 +1,7 @@
+
 module Sudoku.Logic.Techniques.LockedCandidates
     ( findLockedCandidates
+    , findAllLockedCandidates
     ) where
 
 import Data.Maybe (listToMaybe)
@@ -10,19 +12,21 @@ import Sudoku.Logic.CandidateState (hasCandidate)
 import Sudoku.Logic.Types
 
 
--- Busca el primer patron de Locked Candidates (Pointing o Claiming)
--- y lo devuelve como un paso de eliminaciones.
+-- Busca el primer patron aplicable.
 findLockedCandidates :: CandidateState -> Maybe LogicStep
-findLockedCandidates state =
-    fmap toStep (listToMaybe patterns)
-    where
-        patterns =
-            findPointingCandidates state
-                ++ findClaimingCandidates state
+findLockedCandidates =
+    listToMaybe . findAllLockedCandidates
 
 
--- Convierte un patron en un paso. Cada patron ya garantiza que tiene
--- al menos una eliminacion real.
+-- Busca todos los patrones Pointing y Claiming.
+findAllLockedCandidates :: CandidateState -> [LogicStep]
+findAllLockedCandidates state =
+    map toStep
+        (findPointingCandidates state
+            ++ findClaimingCandidates state)
+
+
+-- Convierte un patron en un paso.
 toStep :: LockedCandidate -> LogicStep
 toStep locked =
     LogicStep
@@ -36,8 +40,7 @@ toStep locked =
         }
 
 
--- Posiciones de la region objetivo donde se puede eliminar el numero:
--- las que no son del patron original y todavia lo tienen como candidato.
+-- Posiciones de la region objetivo donde se puede eliminar el numero.
 getLockedCandidateEliminations
     :: CandidateState
     -> Int
@@ -52,7 +55,7 @@ getLockedCandidateEliminations state number sourcePositions targetPositions =
     ]
 
 
--- Busca todos los patrones Pointing del tablero.
+-- Busca todos los patrones Pointing.
 findPointingCandidates :: CandidateState -> [LockedCandidate]
 findPointingCandidates state =
     concatMap findPointingInBlock [0 .. boardSize - 1]
@@ -71,19 +74,13 @@ findPointingCandidates state =
 
                     | all ((== row) . fst) positions ->
                         createPointing
-                            number
-                            blockIndex
-                            positions
-                            (RowRegion row)
-                            (getRowPositions row)
+                            number blockIndex positions
+                            (RowRegion row) (getRowPositions row)
 
                     | all ((== col) . snd) positions ->
                         createPointing
-                            number
-                            blockIndex
-                            positions
-                            (ColumnRegion col)
-                            (getColumnPositions col)
+                            number blockIndex positions
+                            (ColumnRegion col) (getColumnPositions col)
 
                 _ -> []
 
@@ -102,13 +99,10 @@ findPointingCandidates state =
             where
                 eliminations =
                     getLockedCandidateEliminations
-                        state
-                        number
-                        sourcePositions
-                        targetPositions
+                        state number sourcePositions targetPositions
 
 
--- Busca todos los patrones Claiming del tablero.
+-- Busca todos los patrones Claiming.
 findClaimingCandidates :: CandidateState -> [LockedCandidate]
 findClaimingCandidates state =
     concatMap findClaimingInRegion regions
@@ -140,15 +134,13 @@ findClaimingCandidates state =
                         && length positions <= 3
                         && sameBlock firstPosition positions ->
                             createClaiming
-                                sourceRegion
-                                number
-                                firstPosition
-                                positions
+                                sourceRegion number firstPosition positions
 
                 _ -> []
 
         sameBlock firstPosition =
-            all ((== getPositionBlockIndex firstPosition) . getPositionBlockIndex)
+            all
+                ((== getPositionBlockIndex firstPosition) . getPositionBlockIndex)
 
         createClaiming sourceRegion number firstPosition positions
             | null eliminations = []
@@ -167,7 +159,4 @@ findClaimingCandidates state =
 
                 eliminations =
                     getLockedCandidateEliminations
-                        state
-                        number
-                        positions
-                        (getBlockPositions blockIndex)
+                        state number positions (getBlockPositions blockIndex)

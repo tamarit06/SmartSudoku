@@ -1,26 +1,29 @@
+
 module Sudoku.Logic.Techniques.NakedSingle
     ( findNakedSingle
+    , findAllNakedSingles
     ) where
-
-import Data.List (find)
 
 import Sudoku.Types
 import Sudoku.Logic.Types
 
 
--- Busca una celda que tenga exactamente un candidato.
-findNakedSingle :: CandidateState -> Maybe LogicStep
-findNakedSingle state =
-    case find hasOneCandidate state of
-        Just ((row, col), [number]) ->
-            Just LogicStep
-                { stepTechnique = NakedSingle
-                , stepRegion = Nothing
-                , stepEffect = Placement (Move row col number)
-                }
+-- Busca todos los Naked Singles.
+findAllNakedSingles :: CandidateState -> [LogicStep]
+findAllNakedSingles state =
+    [ LogicStep
+        { stepTechnique = NakedSingle
+        , stepRegion = Nothing
+        , stepEffect = Placement (Move row col number)
+        }
+    | ((row, col), [number]) <- state
+    ]
 
-        _ ->
-            Nothing
+
+-- Conserva la interfaz utilizada por el solucionador.
+findNakedSingle :: CandidateState -> Maybe LogicStep
+findNakedSingle =
+    safeHead . findAllNakedSingles
     where
-        hasOneCandidate (_, candidates) =
-            length candidates == 1
+        safeHead [] = Nothing
+        safeHead (step : _) = Just step

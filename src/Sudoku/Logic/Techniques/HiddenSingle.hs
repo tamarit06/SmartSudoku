@@ -1,8 +1,10 @@
+
 module Sudoku.Logic.Techniques.HiddenSingle
     ( findHiddenSingle
+    , findAllHiddenSingles
     ) where
 
-import Data.Maybe (listToMaybe, mapMaybe)
+import Data.List (nubBy)
 
 import Sudoku.Types
 import Sudoku.Regions
@@ -10,22 +12,21 @@ import Sudoku.Logic.CandidateState (hasCandidate)
 import Sudoku.Logic.Types
 
 
--- Busca un Hidden Single en filas, columnas y bloques (en ese orden).
-findHiddenSingle :: CandidateState -> Maybe LogicStep
-findHiddenSingle state =
-    listToMaybe (mapMaybe (findHiddenSingleInRegion state) allRegions)
-
-
--- Busca un Hidden Single dentro de una region: un numero que solo
--- cabe en una casilla de esa region.
-findHiddenSingleInRegion :: CandidateState -> Region -> Maybe LogicStep
-findHiddenSingleInRegion state region =
-    listToMaybe (mapMaybe singleFor [1 .. boardSize])
+-- Busca todos los Hidden Singles del tablero.
+findAllHiddenSingles :: CandidateState -> [LogicStep]
+findAllHiddenSingles state =
+    nubBy sameEffect
+        [ step
+        | region <- allRegions
+        , number <- [1 .. boardSize]
+        , Just step <- [findSingleInRegion region number]
+        ]
     where
-        positions = regionPositions region
+        findSingleInRegion region number =
+            case filter
+                (\position -> hasCandidate state position number)
+                (regionPositions region) of
 
-        singleFor number =
-            case filter (\position -> hasCandidate state position number) positions of
                 [(row, col)] ->
                     Just LogicStep
                         { stepTechnique = HiddenSingle
@@ -35,3 +36,14 @@ findHiddenSingleInRegion state region =
 
                 _ ->
                     Nothing
+
+        sameEffect first second =
+            stepEffect first == stepEffect second
+
+
+-- Conserva la interfaz utilizada por el solucionador.
+findHiddenSingle :: CandidateState -> Maybe LogicStep
+findHiddenSingle state =
+    case findAllHiddenSingles state of
+        (step : _) -> Just step
+        [] -> Nothing

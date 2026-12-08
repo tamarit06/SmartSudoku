@@ -1,9 +1,11 @@
+
 module Sudoku.Logic.Techniques.NakedPair
     ( findNakedPair
+    , findAllNakedPairs
     ) where
 
-import Data.List (sort)
-import Data.Maybe (listToMaybe, mapMaybe)
+import Data.List (sort, tails)
+import Data.Maybe (listToMaybe)
 
 import Sudoku.Types
 import Sudoku.Regions
@@ -11,75 +13,57 @@ import Sudoku.Logic.CandidateState (getCandidatesFromState)
 import Sudoku.Logic.Types
 
 
--- Busca el primer Naked Pair del tablero y lo devuelve como un paso
--- de eliminaciones.
-findNakedPair :: CandidateState -> Maybe LogicStep
-findNakedPair state =
-    listToMaybe (mapMaybe stepInRegion allRegions)
+-- Busca todos los Naked Pairs del tablero.
+findAllNakedPairs :: CandidateState -> [LogicStep]
+findAllNakedPairs state =
+    concatMap findPairsInRegion allRegions
     where
-        stepInRegion region = do
-            let positions = regionPositions region
-
-            (firstPosition, secondPosition, pairCandidates) <-
-                findNakedPairInRegion state positions
-
-            let eliminations =
-                    [ (position, number)
-                    | (position, candidates) <- state
-                    , position `elem` positions
-                    , position /= firstPosition
-                    , position /= secondPosition
-                    , number <- pairCandidates
-                    , number `elem` candidates
-                    ]
-
-            Just LogicStep
-                { stepTechnique = NakedPair
-                , stepRegion = Just region
-                , stepEffect = Elimination eliminations
-                }
+        findPairsInRegion region =
+            findNakedPairsInRegion state region
 
 
--- Busca un Naked Pair dentro de una region.
-findNakedPairInRegion
-    :: CandidateState
-    -> [Position]
-    -> Maybe (Position, Position, [Int])
-findNakedPairInRegion state region =
-    findPair regionCells
+-- Busca todos los pares validos de una region.
+
+findNakedPairsInRegion :: CandidateState -> Region -> [LogicStep]
+findNakedPairsInRegion state region =
+    [ LogicStep
+        { stepTechnique = NakedPair
+        , stepRegion = Just region
+        , stepEffect = Elimination eliminations
+        }
+    |   (firstPosition, firstCandidates) : rest <- tails regionCells
+    , (secondPosition, secondCandidates) <- rest
+    , length firstCandidates == 2
+    , sort firstCandidates == sort secondCandidates
+
+        -- El par debe aparecer exactamente en dos casillas.
+    , length
+        [ ()
+        | (_, candidates) <- regionCells
+        , sort candidates == sort firstCandidates
+        ] == 2
+
+    , let pairCandidates = firstCandidates
+    , let eliminations =
+            [ (position, number)
+            | (position, candidates) <- regionCells
+            , position /= firstPosition
+            , position /= secondPosition
+            , number <- pairCandidates
+            , number `elem` candidates
+            ]
+    , not (null eliminations)
+    ]
     where
         regionCells =
             [ (position, candidates)
-            | position <- region
+            | position <- regionPositions region
             , Just candidates <- [getCandidatesFromState position state]
             ]
 
-        findPair [] = Nothing
 
-        findPair ((position, candidates) : rest)
-            | length candidates /= 2 =
-                findPair rest
 
-            | otherwise =
-                case filter ((== sort candidates) . sort . snd) regionCells of
-                    [(firstPosition, _), (secondPosition, _)] ->
-                        if firstPosition == position
-                            && hasEliminations firstPosition secondPosition candidates
-                            then Just (firstPosition, secondPosition, candidates)
-                            else findPair rest
-
-                    _ ->
-                        findPair rest
-
-        hasEliminations firstPosition secondPosition pairCandidates =
-            any canEliminate otherCells
-            where
-                otherCells =
-                    [ (cellPosition, cellCandidates)
-                    | (cellPosition, cellCandidates) <- regionCells
-                    , cellPosition /= firstPosition
-                    , cellPosition /= secondPosition
-                    ]
-
-                canEliminate (_, cellCandidates) =
-                    any (`elem` cellCandidates) pairCandidates
+-- Conserva la interfaz utilizada por el solucionador.
+findNakedPair :: CandidateState -> Maybe LogicStep
+findNakedPair =
+    listToMaybe . findAllNakedPairs
