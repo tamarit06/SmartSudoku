@@ -4,7 +4,7 @@ module Sudoku.Solver.Uniqueness
     ,countSolutionsFrom
     ,countCandidates
 )where
-import Sudoku.Types
+import Sudoku.Types 
 import Sudoku.Board
 import Sudoku.Candidates
 

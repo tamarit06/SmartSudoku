@@ -8,6 +8,7 @@ module Sudoku.Generator.Intelligent.Types
     , OpportunityAnalysis(..)
     , CandidateRanking(..)
     ,GenerationObjective(..)
+    
     ) where
 
 import Sudoku.Types
@@ -101,4 +102,3 @@ data SearchOutcome
     deriving (Eq, Show)
 
 
-type ClueMove = [ClueChange]

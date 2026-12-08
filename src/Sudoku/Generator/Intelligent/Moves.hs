@@ -1,4 +1,3 @@
-
 module Sudoku.Generator.Intelligent.Moves
     ( generateMoves
     , applyClueChange
@@ -139,7 +138,7 @@ generateRestorationMoves solution board history targetPosition number =
     , let (row, col) = position
     , isEmptyCell board position
     , isCurrentlyRemoved history position
-    , getCell solution row col == Just (Just number)
+    , getCell solution row col ==Just(Just number)
     ]
 
 

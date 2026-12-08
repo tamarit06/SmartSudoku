@@ -5,35 +5,38 @@ module Sudoku.Generator.Intelligent.Intelligent
 
 import Sudoku.Types
     ( Board
-    , Position
     , boardSize
     )
 
-import Sudoku.Random (shuffleList)
-
-import Sudoku.Generator.Complete
-    ( generateCompleteSudoku
-    )
-
-import Sudoku.Generator.Removal
-    ( removeCells
+import Sudoku.Generator
+    ( generateSudokuWithSolution
     )
 
 import Sudoku.Generator.Intelligent.Types
     ( Candidate(..)
+    , CandidateRanking
     , SearchConfig(..)
     , GenerationResult(..)
-    , GenerationObjective(..)
+    ,GenerationObjective(..)
     )
 
 import Sudoku.Generator.Intelligent.Difficulty
     ( DifficultyProfile
     , difficultyProfile
     , matchesDifficultyProfile
+    , objectiveFor
     )
 
 import Sudoku.Generator.Intelligent.Search
     ( search
+    )
+
+import Sudoku.Generator.Intelligent.Opportunities
+    ( analyzeOpportunities
+    )
+
+import Sudoku.Generator.Intelligent.Heuristic
+    ( rankCandidate
     )
 
 import Sudoku.Evaluation.Evaluator
@@ -53,10 +56,10 @@ import Sudoku.Evaluation.Types
 -- Genera un Sudoku de dificultad Easy, Medium o Hard.
 --
 -- initialEmptyCells determina cuantas casillas se intentan
--- eliminar inicialmente, conservando siempre la solucion unica.
+-- eliminar inicialmente, conservando la solucion unica.
 --
--- maxRestarts controla cuantos nuevos tableros completos
--- se pueden generar si una busqueda no encuentra la dificultad.
+-- maxRestarts controla cuantos intentos adicionales se
+-- realizan si una busqueda no encuentra la dificultad.
 generateIntelligentSudoku
     :: Difficulty
     -> Int
@@ -65,11 +68,9 @@ generateIntelligentSudoku
 
 generateIntelligentSudoku difficulty initialEmptyCells config
 
-    -- El generador inteligente solo trabaja hasta Hard.
     | difficulty `notElem` [Easy, Medium, Hard] =
         pure NoCandidateFound
 
-    -- La cantidad inicial de casillas vacias debe ser valida.
     | initialEmptyCells < 0
         || initialEmptyCells > boardSize * boardSize =
         pure NoCandidateFound
@@ -82,18 +83,19 @@ generateIntelligentSudoku difficulty initialEmptyCells config
             (max 0 (maxRestarts config))
             Nothing
 
-    where
-        profile = difficultyProfile difficulty
+  where
+    profile = difficultyProfile difficulty
 
 
 -- ============================================================
--- CICLO DE REINICIOS
+-- CICLO DE INTENTOS
 -- ============================================================
 
--- Cada intento genera un tablero completo diferente.
+-- Cada intento genera una solucion completa nueva y
+-- un tablero inicial con las pistas eliminadas.
 --
--- Se conserva el mejor resultado encontrado entre los intentos.
--- Si aparece una solucion exacta, se devuelve inmediatamente.
+-- Si la busqueda no encuentra una dificultad exacta,
+-- se conserva el mejor resultado y se intenta nuevamente.
 generateAttempts
     :: DifficultyProfile
     -> Int
@@ -105,92 +107,55 @@ generateAttempts
 generateAttempts profile initialEmptyCells config
     remainingRestarts bestResultSoFar = do
 
-        completeResult <- generateCompleteSudoku
+    generatedResult <-
+        generateSudokuWithSolution initialEmptyCells
 
-        case completeResult of
+    case generatedResult of
 
-            -- No se pudo generar un tablero completo.
-            Nothing ->
-                retry
+        Nothing ->
+            retry
 
-            Just solution -> do
+        Just (solution, initialBoard) ->
 
-                initialBoard <-
-                    createInitialBoard
-                        solution
-                        initialEmptyCells
+            case evaluate initialBoard of
 
-                case evaluate initialBoard of
+                Left _ ->
+                    retry
 
-                    -- No se pudo evaluar el tablero inicial.
-                    Left _ ->
-                        retry
+                Right evaluation ->
 
-                    Right evaluation ->
+                    let initialCandidate =
+                            Candidate
+                                { candidateBoard = initialBoard
+                                , candidateEvaluation = evaluation
+                                , candidateDepth = 0
+                                , candidateScore =
+                                    evaluationScore evaluation
+                                , candidateHistory = []
+                                }
 
-                        let initialCandidate =
-                                Candidate
-                                    { candidateBoard = initialBoard
-                                    , candidateEvaluation = evaluation
-                                    , candidateDepth = 0
-                                    , candidateScore =
-                                        evaluationScore evaluation
-                                    , candidateHistory = []
-                                    }
+                    in
+                        processInitialCandidate
+                            solution
+                            initialCandidate
+                            profile
+                            initialEmptyCells
+                            config
+                            remainingRestarts
+                            bestResultSoFar
 
-                        in
-                            processInitialCandidate
-                                solution
-                                initialCandidate
-                                profile
-                                config
-                                remainingRestarts
-                                bestResultSoFar
+  where
+    retry
+        | remainingRestarts <= 0 =
+            pure (finalResult bestResultSoFar)
 
-    where
-        retry
-            | remainingRestarts <= 0 =
-                pure (finalResult bestResultSoFar)
-
-            | otherwise =
-                generateAttempts
-                    profile
-                    initialEmptyCells
-                    config
-                    (remainingRestarts - 1)
-                    bestResultSoFar
-
-
--- ============================================================
--- PREPARACION DEL TABLERO INICIAL
--- ============================================================
-
--- Elimina pistas de una solucion completa.
---
--- Las posiciones se mezclan aleatoriamente para evitar que
--- todos los intentos comiencen eliminando las mismas casillas.
-createInitialBoard
-    :: Board
-    -> Int
-    -> IO Board
-
-createInitialBoard solution targetEmptyCells = do
-
-    shuffledPositions <-
-        shuffleList allPositions
-
-    pure $
-        removeCells
-            solution
-            shuffledPositions
-            targetEmptyCells
-
-    where
-        allPositions =
-            [ (row, col)
-            | row <- [0 .. boardSize - 1]
-            , col <- [0 .. boardSize - 1]
-            ]
+        | otherwise =
+            generateAttempts
+                profile
+                initialEmptyCells
+                config
+                (remainingRestarts - 1)
+                bestResultSoFar
 
 
 -- ============================================================
@@ -201,6 +166,7 @@ processInitialCandidate
     :: Board
     -> Candidate
     -> DifficultyProfile
+    -> Int
     -> SearchConfig
     -> Int
     -> Maybe (GenerationResult, Maybe CandidateRanking)
@@ -210,6 +176,7 @@ processInitialCandidate
     solution
     initialCandidate
     profile
+    initialEmptyCells
     config
     remainingRestarts
     bestResultSoFar =
@@ -218,8 +185,6 @@ processInitialCandidate
             candidateEvaluation initialCandidate
 
     in
-        -- Si el tablero inicial ya cumple el perfil,
-        -- no necesitamos iniciar Beam Search.
         if matchesDifficultyProfile profile evaluation
             then
                 pure $
@@ -228,46 +193,15 @@ processInitialCandidate
                         evaluation
 
             else
-                case compare
-                    (evaluationDifficulty evaluation)
-                    (profileDifficulty profile)
-                of
-
-                    -- El tablero es mas facil que el objetivo.
-                    -- Debemos eliminar pistas estrategicamente.
-                    LT ->
-                        runSearch
-                            solution
-                            initialCandidate
-                            IncreaseDifficulty
-                            profile
-                            config
-                            remainingRestarts
-                            bestResultSoFar
-
-                    -- El tablero es mas dificil que el objetivo.
-                    -- Debemos restaurar pistas estrategicamente.
-                    GT ->
-                        runSearch
-                            solution
-                            initialCandidate
-                            DecreaseDifficulty
-                            profile
-                            config
-                            remainingRestarts
-                            bestResultSoFar
-
-                    -- Tiene la misma etiqueta de dificultad,
-                    -- pero no cumple el perfil solicitado.
-                    --
-                    -- No elegimos una direccion arbitraria:
-                    -- iniciamos otro intento con una solucion nueva.
-                    EQ ->
-                        retryAttempt
-                            profile
-                            config
-                            remainingRestarts
-                            bestResultSoFar
+                runSearch
+                    solution
+                    initialCandidate
+                    (objectiveFor profile evaluation)
+                    profile
+                    initialEmptyCells
+                    config
+                    remainingRestarts
+                    bestResultSoFar
 
 
 -- ============================================================
@@ -279,6 +213,7 @@ runSearch
     -> Candidate
     -> GenerationObjective
     -> DifficultyProfile
+    -> Int
     -> SearchConfig
     -> Int
     -> Maybe (GenerationResult, Maybe CandidateRanking)
@@ -289,6 +224,7 @@ runSearch
     initialCandidate
     objective
     profile
+    initialEmptyCells
     config
     remainingRestarts
     bestResultSoFar =
@@ -301,51 +237,47 @@ runSearch
         config
     of
 
-        -- La primera solucion exacta termina toda la generacion.
-        exact@(ExactDifficulty _ _) ->
-            pure exact
+        ExactDifficulty board evaluation ->
+            pure (ExactDifficulty board evaluation)
 
-        -- Search encontro un candidato valido, pero no exacto.
-        -- Lo comparamos con el mejor resultado de intentos anteriores.
         available@(BestAvailable _ _) ->
 
             let updatedBest =
                     chooseBestResult
                         profile
-                        objective
                         available
                         bestResultSoFar
 
             in
                 retryAttempt
                     profile
+                    initialEmptyCells
                     config
                     remainingRestarts
                     updatedBest
 
-        -- Esta busqueda no encontro candidatos utilizables.
         NoCandidateFound ->
             retryAttempt
                 profile
+                initialEmptyCells
                 config
                 remainingRestarts
                 bestResultSoFar
 
 
 -- ============================================================
--- COMPARACION ENTRE REINICIOS
+-- COMPARACION ENTRE INTENTOS
 -- ============================================================
 
--- Calcula el ranking de un resultado para poder compararlo
--- con los mejores candidatos de intentos anteriores.
+-- Calcula el ranking del resultado de esta busqueda
+-- y lo compara con el mejor resultado anterior.
 chooseBestResult
     :: DifficultyProfile
-    -> GenerationObjective
     -> GenerationResult
     -> Maybe (GenerationResult, Maybe CandidateRanking)
     -> Maybe (GenerationResult, Maybe CandidateRanking)
 
-chooseBestResult profile objective newResult oldBest =
+chooseBestResult profile newResult oldBest =
 
     case newResult of
 
@@ -360,14 +292,18 @@ chooseBestResult profile objective newResult oldBest =
                         , candidateHistory = []
                         }
 
+                candidateObjective =
+                    objectiveFor profile evaluation
+
                 analysis =
                     analyzeOpportunities
-                        objective
+                        candidateObjective
                         profile
                         board
 
                 ranking =
                     rankCandidate
+                        candidateObjective
                         profile
                         candidate
                         analysis
@@ -377,18 +313,34 @@ chooseBestResult profile objective newResult oldBest =
 
             in
                 case oldBest of
+
                     Nothing ->
                         Just newEntry
 
-                    Just (_, oldRanking)
-                        | ranking > oldRanking ->
-                            Just newEntry
-
-                        | otherwise ->
-                            oldBest
+                    Just (_, oldRanking) ->
+                        if isBetterRanking ranking oldRanking
+                            then Just newEntry
+                            else oldBest
 
         _ ->
             oldBest
+
+
+-- Un resultado solo reemplaza al anterior si tiene
+-- un ranking mejor.
+isBetterRanking
+    :: Maybe CandidateRanking
+    -> Maybe CandidateRanking
+    -> Bool
+
+isBetterRanking (Just newRanking) (Just oldRanking) =
+    newRanking > oldRanking
+
+isBetterRanking (Just _) Nothing =
+    True
+
+isBetterRanking Nothing _ =
+    False
 
 
 -- ============================================================
@@ -397,31 +349,29 @@ chooseBestResult profile objective newResult oldBest =
 
 retryAttempt
     :: DifficultyProfile
+    -> Int
     -> SearchConfig
     -> Int
     -> Maybe (GenerationResult, Maybe CandidateRanking)
     -> IO GenerationResult
 
-retryAttempt profile config remainingRestarts bestResultSoFar
+retryAttempt
+    profile
+    initialEmptyCells
+    config
+    remainingRestarts
+    bestResultSoFar
+
     | remainingRestarts <= 0 =
         pure (finalResult bestResultSoFar)
 
-    | otherwise = do
-        -- Se genera un tablero completo nuevo.
-        --
-        -- generateAttempts vuelve a preparar el tablero inicial
-        -- y selecciona nuevamente la direccion de busqueda.
+    | otherwise =
         generateAttempts
             profile
             initialEmptyCells
             config
             (remainingRestarts - 1)
             bestResultSoFar
-
-    where
-        -- Este valor debe ser el mismo objetivo de vacias
-        -- utilizado durante los intentos anteriores.
-        initialEmptyCells = 0
 
 
 -- ============================================================

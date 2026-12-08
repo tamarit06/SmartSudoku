@@ -28,6 +28,8 @@ import Sudoku.Generator.Intelligent.Difficulty
     , allowedTechniques
     )
 
+import Data.Maybe (isJust)
+
 
 -- ============================================================
 -- PUBLIC FUNCTIONS

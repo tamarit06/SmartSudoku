@@ -35,7 +35,7 @@ data LogicRun = LogicRun
 
 -- Evaluacion completa de un tablero.
 data Evaluation = Evaluation
-    { evaluationDifficulty :: Difficulty
+    { evaluationDifficulty :: Maybe Difficulty
     , evaluationScore      :: Int
     , evaluationOutcome    :: LogicOutcome
     , evaluationSteps      :: [LogicStep]

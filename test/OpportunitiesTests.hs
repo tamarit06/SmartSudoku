@@ -41,7 +41,7 @@ referenceBoards =
     [ ("referencia", referencePuzzle, referenceSolution)
     , ("Locked Candidates", lockedPuzzle, lockedSolution)
     , ("Naked Pair", pairPuzzle, pairSolution)
-    , ("experto", expertPuzzle, expertSolution)
+
     ]
 
 fixtureStates :: [CandidateState]

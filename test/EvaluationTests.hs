@@ -1,3 +1,4 @@
+
 module EvaluationTests
     ( evaluationSuites
     ) where
@@ -30,7 +31,7 @@ classifierSuite =
 
         , checkEq
             "tecnica limite de cada nivel"
-            [HiddenSingle, LockedCandidates, NakedPair, NakedPair]
+            [HiddenSingle, LockedCandidates, NakedPair]
             (map difficultyLimit [minBound .. maxBound])
 
         , checkEq
@@ -66,7 +67,7 @@ logicSolverSuite =
             (isSolvedByLogic NakedPair pairPuzzle)
 
         , check
-            "Experto: ni con las cuatro tecnicas"
+            "Puzzle avanzado: ni con las cuatro tecnicas"
             (not (isSolvedByLogic maxBound expertPuzzle))
 
         , checkEq
@@ -89,7 +90,7 @@ evaluatorSuite =
     ,
         [ checkEq
             "referencia: Facil"
-            (Right Easy)
+            (Right (Just Easy))
             (fmap evaluationDifficulty (evaluate referencePuzzle))
 
         , checkEq
@@ -104,7 +105,7 @@ evaluatorSuite =
 
         , checkEq
             "Locked: Medio"
-            (Right Medium)
+            (Right (Just Medium))
             (fmap evaluationDifficulty (evaluate lockedPuzzle))
 
         , checkEq
@@ -114,7 +115,7 @@ evaluatorSuite =
 
         , checkEq
             "Pair: Dificil"
-            (Right Hard)
+            (Right (Just Hard))
             (fmap evaluationDifficulty (evaluate pairPuzzle))
 
         , checkEq
@@ -123,18 +124,28 @@ evaluatorSuite =
             (fmap evaluationHardest (evaluate pairPuzzle))
 
         , checkEq
-            "Experto: se atasca"
-            (Right (Expert, True))
-            (fmap (\evaluation ->
-                    (evaluationDifficulty evaluation, isStuck (evaluationOutcome evaluation)))
-                (evaluate expertPuzzle))
+            "Puzzle avanzado: se atasca y queda sin clasificar"
+            (Right (Nothing, True))
+            (fmap
+                (\evaluation ->
+                    ( evaluationDifficulty evaluation
+                    , isStuck (evaluationOutcome evaluation)
+                    )
+                )
+                (evaluate expertPuzzle)
+            )
 
         , checkEq
             "tablero completo: Facil y sin pasos"
-            (Right (Easy, 0))
-            (fmap (\evaluation ->
-                    (evaluationDifficulty evaluation, length (evaluationSteps evaluation)))
-                (evaluate referenceSolution))
+            (Right (Just Easy, 0))
+            (fmap
+                (\evaluation ->
+                    ( evaluationDifficulty evaluation
+                    , length (evaluationSteps evaluation)
+                    )
+                )
+                (evaluate referenceSolution)
+            )
 
         , checkEq
             "tablero invalido"

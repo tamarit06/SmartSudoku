@@ -48,7 +48,7 @@ allowedTechniques difficulty =
 matchesDifficultyProfile :: DifficultyProfile -> Evaluation -> Bool
 matchesDifficultyProfile profile evaluation =
     evaluationOutcome evaluation == SolvedByLogic
-    && evaluationDifficulty evaluation == profileDifficulty profile
+    && evaluationDifficulty evaluation == Just(profileDifficulty profile)
     && all (`elem` permitted) techniquesUsed
     && any (`elem` required) techniquesUsed
     where

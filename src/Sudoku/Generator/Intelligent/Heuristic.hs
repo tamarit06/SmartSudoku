@@ -70,13 +70,6 @@ rankCandidate
     -> OpportunityAnalysis
     -> Maybe CandidateRanking
 
-rankCandidate
-    :: GenerationObjective
-    -> DifficultyProfile
-    -> Candidate
-    -> OpportunityAnalysis
-    -> Maybe CandidateRanking
-
 rankCandidate objective profile candidate analysis
     | evaluationOutcome evaluation == Contradiction =
         Nothing
