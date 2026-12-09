@@ -24,8 +24,13 @@ import Sudoku.Generator
 -- CONFIGURACION
 -- =========================================================
 
-targetEmptyCells :: Int
-targetEmptyCells = 40
+-- Diferentes objetivos de casillas vacias.
+targetEmptyCells :: [Int]
+targetEmptyCells = [30, 35, 40, 45, 50]
+
+-- Cantidad de generaciones por cada objetivo.
+generationsPerTarget :: Int
+generationsPerTarget = 2
 
 -- =========================================================
 -- UTILIDADES
@@ -125,24 +130,27 @@ countSolutions board
                         ]
 
 -- =========================================================
--- PRUEBA PRINCIPAL
+-- PRUEBA DE UNA GENERACION
 -- =========================================================
 
-main :: IO ()
-main = do
+runGenerationTest :: Int -> Int -> IO Bool
+runGenerationTest target repetition = do
 
     putStrLn ""
-    putStrLn "=========================================="
-    putStrLn " TEST: GENERADOR CON BACKTRACKING"
-    putStrLn "=========================================="
+    putStrLn "------------------------------------------"
+    putStrLn $
+        "Objetivo: " ++ show target
+        ++ " casillas vacias | Generacion: "
+        ++ show repetition
+    putStrLn "------------------------------------------"
 
-    result <- generateSudokuWithSolution targetEmptyCells
+    result <- generateSudokuWithSolution target
 
     case result of
 
         Nothing -> do
-            putStrLn "[FALLO] No se pudo generar el Sudoku."
-            fail "Generator returned Nothing"
+            putStrLn "[ERROR] No se pudo generar el Sudoku."
+            pure False
 
         Just (solution, puzzle) -> do
 
@@ -160,11 +168,10 @@ main = do
                     countEmptyCells puzzle
 
             let correctRemoval =
-                    emptyCells <= targetEmptyCells
+                    emptyCells <= target
 
             putStrLn ""
             putStrLn "RESULTADOS:"
-            putStrLn "------------------------------------------"
 
             printResult
                 "La solucion completa es valida"
@@ -179,49 +186,152 @@ main = do
                 cluesPreserved
 
             printResult
-                "La cantidad de casillas vacias es correcta"
+                "No se supera el objetivo de casillas vacias"
                 correctRemoval
 
-            putStrLn ""
-            putStrLn $ "Casillas vacias solicitadas: "
-                ++ show targetEmptyCells
+            putStrLn $
+                "Casillas vacias solicitadas: "
+                ++ show target
 
-            putStrLn $ "Casillas vacias obtenidas: "
+            putStrLn $
+                "Casillas vacias obtenidas: "
                 ++ show emptyCells
 
             putStrLn ""
             putStrLn "COMPROBANDO UNICIDAD..."
-            putStrLn "------------------------------------------"
 
             let solutions =
                     countSolutions puzzle
 
             putStrLn $
-                "Soluciones encontradas: " ++ show solutions
+                "Soluciones encontradas: "
+                ++ show solutions
+
+            let uniqueSolution =
+                    solutions == 1
 
             printResult
                 "El Sudoku tiene solucion unica"
-                (solutions == 1)
+                uniqueSolution
 
             let allPassed =
                     validSolution
                     && validPuzzle
                     && cluesPreserved
                     && correctRemoval
-                    && solutions == 1
+                    && uniqueSolution
 
-            putStrLn ""
+            printResult
+                "Resultado de esta generacion"
+                allPassed
+
+            pure allPassed
+
+-- =========================================================
+-- PRUEBAS DE OBJETIVOS INVALIDOS
+-- =========================================================
+
+testInvalidTargets :: IO Bool
+testInvalidTargets = do
+
+    putStrLn ""
+    putStrLn "=========================================="
+    putStrLn " PRUEBAS DE OBJETIVOS INVALIDOS"
+    putStrLn "=========================================="
+
+    negativeResult <- generateSudokuWithSolution (-1)
+
+    excessiveResult <-
+        generateSudokuWithSolution (boardSize * boardSize + 1)
+
+    let rejectsNegative =
+            case negativeResult of
+                Nothing -> True
+                Just _  -> False
+
+    let rejectsExcessive =
+            case excessiveResult of
+                Nothing -> True
+                Just _  -> False
+
+    printResult
+        "Rechaza un objetivo negativo"
+        rejectsNegative
+
+    printResult
+        "Rechaza un objetivo superior a 81"
+        rejectsExcessive
+
+    pure (rejectsNegative && rejectsExcessive)
+
+-- =========================================================
+-- PRUEBA PRINCIPAL
+-- =========================================================
+
+main :: IO ()
+main = do
+
+    putStrLn ""
+    putStrLn "=========================================="
+    putStrLn " VALIDACION DEL GENERADOR CON BACKTRACKING"
+    putStrLn "=========================================="
+
+    generationResults <-
+        mapM
+            (\(target, repetition) ->
+                runGenerationTest target repetition
+            )
+            [ (target, repetition)
+            | target <- targetEmptyCells
+            , repetition <- [1 .. generationsPerTarget]
+            ]
+
+    invalidTargetsPassed <-
+        testInvalidTargets
+
+    let successfulGenerations =
+            length (filter id generationResults)
+
+    let totalGenerations =
+            length generationResults
+
+    let allGenerationsPassed =
+            and generationResults
+
+    let allPassed =
+            allGenerationsPassed && invalidTargetsPassed
+
+    putStrLn ""
+    putStrLn "=========================================="
+    putStrLn " RESUMEN GENERAL"
+    putStrLn "=========================================="
+
+    putStrLn $
+        "Generaciones superadas: "
+        ++ show successfulGenerations
+        ++ " / "
+        ++ show totalGenerations
+
+    printResult
+        "Todas las generaciones fueron correctas"
+        allGenerationsPassed
+
+    printResult
+        "Los objetivos invalidos fueron rechazados"
+        invalidTargetsPassed
+
+    putStrLn ""
+
+    if allPassed
+        then do
             putStrLn "=========================================="
-
-            if allPassed
-                then do
-                    putStrLn " RESULTADO: TODAS LAS PRUEBAS SUPERADAS"
-                    putStrLn "=========================================="
-                else do
-                    putStrLn " RESULTADO: EXISTEN PRUEBAS FALLIDAS"
-                    putStrLn "=========================================="
-                    fail "Generator validation failed"
-
+            putStrLn " TODAS LAS PRUEBAS SUPERADAS"
+            putStrLn "=========================================="
+        else do
+            putStrLn "=========================================="
+            putStrLn " EXISTEN PRUEBAS FALLIDAS"
+            putStrLn "=========================================="
+            fail "Generator validation failed"
 
 -- =========================================================
 -- PRESENTACION DE RESULTADOS
