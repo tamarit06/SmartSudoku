@@ -137,3 +137,13 @@ test-suite solver-visual-validation
         Sudoku.Solver
     default-language: Haskell2010
     ghc-options: -Wall
+test-suite evaluator-validation
+    type: exitcode-stdio-1.0
+    main-is: EvaluatorValidationTest.hs
+    hs-source-dirs:
+        test
+        src
+    build-depends:
+        base >=4.20 && <4.21
+    default-language: Haskell2010
+    ghc-options: -Wall
