@@ -147,3 +147,38 @@ test-suite evaluator-validation
         base >=4.20 && <4.21
     default-language: Haskell2010
     ghc-options: -Wall
+
+
+test-suite generator-evaluator-test
+    type: exitcode-stdio-1.0
+    main-is: GeneratorEvaluatorTest.hs
+
+    hs-source-dirs:
+        test
+        src
+
+    build-depends:
+        base >=4.20 && <4.21, random
+
+    other-modules:
+        Sudoku.Types
+        Sudoku.Board
+        Sudoku.Regions
+        Sudoku.Candidates
+        Sudoku.Solver
+        Sudoku.Random
+        Sudoku.Generator
+        Sudoku.Generator.Complete
+        Sudoku.Generator.Removal
+        Sudoku.Logic.Types
+        Sudoku.Logic.CandidateState
+        Sudoku.Logic.Step
+        Sudoku.Logic.Techniques
+        Sudoku.Evaluation.Types
+        Sudoku.Evaluation.Classifier
+        Sudoku.Evaluation.LogicSolver
+        Sudoku.Evaluation.Scoring
+        Sudoku.Evaluation.Evaluator
+
+    default-language: Haskell2010
+    ghc-options: -Wall
