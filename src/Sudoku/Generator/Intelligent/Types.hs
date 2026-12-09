@@ -86,8 +86,9 @@ data OpportunityAnalysis = OpportunityAnalysis
 
 -- El orden de constructores y campos define cuál es mejor.
 data CandidateRanking
-    = TooHard Int Int              -- progreso, -(pasos prohibidos)
-    | OnTrack Int Int Int Int Int  -- proximidad, potenciales, progreso, score, vacías
+    = TooHard Int Int
+    | OnTrack Int Int Int Int Int Int
+      -- presión, proximidad, potenciales, progreso, score, vacías -- proximidad, potenciales, progreso, score, vacías
     deriving (Eq, Ord, Show)
 
 

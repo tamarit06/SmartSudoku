@@ -1,0 +1,142 @@
+
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#10131c">
+    <title>SmartSudoku</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+
+<body>
+
+    <header class="header">
+        <div class="logo">
+            <span class="logo-icon">▦</span>
+            <h1>Smart<span>Sudoku</span></h1>
+        </div>
+
+        <span class="header-label">Intelligent Sudoku Generator</span>
+    </header>
+
+    <main class="container">
+
+        <section class="intro">
+            <p class="eyebrow">CHALLENGE YOUR MIND</p>
+            <h2>Ready to play?</h2>
+            <p>Generate a Sudoku and put your logic to the test.</p>
+        </section>
+
+        <section class="game-layout">
+
+            <div class="game-panel">
+
+                <div class="game-header">
+                    <div>
+                        <p class="section-label">YOUR PUZZLE</p>
+                        <h3>Sudoku Board</h3>
+                        <p
+                            id="game-message"
+                            class="game-message"
+                            aria-live="polite"
+                        >
+                            Generate a Sudoku to start playing.
+                        </p>
+                    </div>
+
+                    <span
+                        class="difficulty-badge"
+                        id="difficulty-label"
+                    >
+                        Not generated
+                    </span>
+                </div>
+
+                <div
+                    class="sudoku-board"
+                    id="sudoku-board"
+                    role="grid"
+                    aria-label="Sudoku board"
+                >
+                </div>
+
+                <div class="number-pad">
+                    <button type="button">1</button>
+                    <button type="button">2</button>
+                    <button type="button">3</button>
+                    <button type="button">4</button>
+                    <button type="button">5</button>
+                    <button type="button">6</button>
+                    <button type="button">7</button>
+                    <button type="button">8</button>
+                    <button type="button">9</button>
+                    <button type="button" class="erase-button">
+                        ⌫
+                    </button>
+                </div>
+
+            </div>
+
+            <aside class="settings-panel">
+
+                <div class="settings-header">
+                    <p class="section-label">GAME SETTINGS</p>
+                    <h3>New Game</h3>
+                </div>
+
+                <label for="difficulty">Select difficulty</label>
+
+                <select id="difficulty">
+                    <option value="Easy">Easy</option>
+                    <option value="Medium" selected>Medium</option>
+                    <option value="Hard">Hard</option>
+                </select>
+
+                <button
+                    type="button"
+                    id="generate-button"
+                    class="generate-button"
+                >
+                    Generate Sudoku <span>→</span>
+                </button>
+
+                <div class="divider"></div>
+
+                <div class="game-info">
+                    <p class="section-label">GAME INFORMATION</p>
+
+                    <div class="info-item">
+                        <span>Achieved difficulty</span>
+                        <strong id="current-difficulty">—</strong>
+                    </div>
+
+                    <div class="info-item">
+                        <span>Progress</span>
+                        <strong id="progress">0%</strong>
+                    </div>
+                </div>
+
+                <button
+                    type="button"
+                    class="secondary-button"
+                    id="reset-button"
+                >
+                    Reset board
+                </button>
+
+            </aside>
+
+        </section>
+
+        <footer>
+            <p>SmartSudoku · Think logically. Solve intelligently.</p>
+        </footer>
+
+    </main>
+
+    <script src="app.js"></script>
+</body>
+
+</html>

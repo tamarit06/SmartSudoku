@@ -77,9 +77,9 @@ generateIntelligentSudoku difficulty config
 
 
 initialEmptyCellsFor :: Difficulty -> Int
-initialEmptyCellsFor Easy   = 45
-initialEmptyCellsFor Medium = 53
-initialEmptyCellsFor Hard   = 56
+initialEmptyCellsFor Easy   = 40
+initialEmptyCellsFor Medium = 48
+initialEmptyCellsFor Hard   = 52
 
 
 generateIntelligentSudokuWithEmptyCells
