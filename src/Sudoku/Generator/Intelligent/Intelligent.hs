@@ -60,17 +60,34 @@ import Sudoku.Evaluation.Types
 --
 -- maxRestarts controla cuantos intentos adicionales se
 -- realizan si una busqueda no encuentra la dificultad.
+
 generateIntelligentSudoku
+    :: Difficulty
+    -> SearchConfig
+    -> IO GenerationResult
+generateIntelligentSudoku difficulty config
+    | difficulty `notElem` [Easy, Medium, Hard] =
+        pure NoCandidateFound
+
+    | otherwise =
+        generateIntelligentSudokuWithEmptyCells
+            difficulty
+            (initialEmptyCellsFor difficulty)
+            config
+
+
+initialEmptyCellsFor :: Difficulty -> Int
+initialEmptyCellsFor Easy   = 45
+initialEmptyCellsFor Medium = 53
+initialEmptyCellsFor Hard   = 56
+
+
+generateIntelligentSudokuWithEmptyCells
     :: Difficulty
     -> Int
     -> SearchConfig
     -> IO GenerationResult
-
-generateIntelligentSudoku difficulty initialEmptyCells config
-
-    | difficulty `notElem` [Easy, Medium, Hard] =
-        pure NoCandidateFound
-
+generateIntelligentSudokuWithEmptyCells difficulty initialEmptyCells config
     | initialEmptyCells < 0
         || initialEmptyCells > boardSize * boardSize =
         pure NoCandidateFound
@@ -85,6 +102,7 @@ generateIntelligentSudoku difficulty initialEmptyCells config
 
   where
     profile = difficultyProfile difficulty
+
 
 
 -- ============================================================
