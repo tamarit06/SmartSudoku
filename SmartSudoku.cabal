@@ -15,17 +15,12 @@ build-type:         Simple
 extra-doc-files:    CHANGELOG.md
 
 common shared
-    ghc-options:      -Wall -threaded
+    ghc-options:      -Wall
     default-language: Haskell2010
     build-depends:
         base >=4.20 && <4.21,
         random,
-        aeson,
-        scotty,
-        text,
-        http-types,
-        wai-cors,
-        
+        http-types
     other-modules:
         Sudoku.Types
         Sudoku.Regions
@@ -57,61 +52,175 @@ common shared
         Sudoku.Generator.Intelligent.Moves
         Sudoku.Generator.Intelligent.Search
         Sudoku.Generator.Intelligent.Intelligent
-        API.Routes
-        API.Services.GeneratorService
-        API.Types
-   
+       
+         API.Types
+         API.Routes
+         API.Services.GeneratorService
+
 executable SmartSudoku
     import:           shared
     main-is:          Main.hs
     hs-source-dirs:
         app
         src
-
-test-suite generator-level-test
-    type:             exitcode-stdio-1.0
-    main-is:          GeneratorLevelTest.hs
-    hs-source-dirs:   test, src
-    other-modules:  
-       Sudoku.Types
-        Sudoku.Regions
-        Sudoku.Board
-        Sudoku.Candidates
-        Sudoku.Solver
-        Sudoku.Generator
-        Sudoku.Random
-        Sudoku.Logic.Techniques
-        Sudoku.Logic.CandidateState
-        Sudoku.Logic.Types
-        Sudoku.Solver.Uniqueness
-        Sudoku.Generator.Complete
-        Sudoku.Generator.Removal
-        Sudoku.Logic.Techniques.NakedPair
-        Sudoku.Logic.Techniques.HiddenSingle
-        Sudoku.Logic.Techniques.LockedCandidates
-        Sudoku.Logic.Techniques.NakedSingle
-        Sudoku.Logic.Step
-        Sudoku.Evaluation.Types
-        Sudoku.Evaluation.LogicSolver
-        Sudoku.Evaluation.Classifier
-        Sudoku.Evaluation.Evaluator
-        Sudoku.Evaluation.Scoring
-        Sudoku.Generator.Intelligent.Difficulty
-        Sudoku.Generator.Intelligent.Types
-        Sudoku.Generator.Intelligent.Opportunities
-        Sudoku.Generator.Intelligent.Heuristic
-        Sudoku.Generator.Intelligent.Moves
-        Sudoku.Generator.Intelligent.Search
-        Sudoku.Generator.Intelligent.Intelligent
-        API.Routes
-        API.Services.GeneratorService
-        API.Types
-    
-    build-depends:    base, random,
+    build-depends:
         aeson,
         scotty,
-        text,
-        http-types,
-        wai-cors,
+        text
+    ghc-options:      -threaded
+
+test-suite board-validation-test
+    type: exitcode-stdio-1.0
+    main-is: BoardValidationTest.hs
+    hs-source-dirs:
+        test
+        src
+    build-depends:
+        base >=4.20 && <4.21
+    other-modules:
+        Sudoku.Types
+        Sudoku.Board
     default-language: Haskell2010
-    ghc-options:      -Wall -O1
+    ghc-options: -Wall
+
+test-suite generator-backtracking-test
+    type:                exitcode-stdio-1.0
+    main-is:             GeneratorBacktrackingTest.hs
+    hs-source-dirs:
+        test
+        src
+    build-depends:
+        base >=4.20 && <4.21,
+        random
+    other-modules:
+        Sudoku.Types
+        Sudoku.Board
+        Sudoku.Generator
+        Sudoku.Generator.Complete
+        Sudoku.Generator.Removal
+        Sudoku.Random
+        Sudoku.Regions
+    default-language:    Haskell2010
+    ghc-options:         -Wall
+
+test-suite solver-validation-test
+    type: exitcode-stdio-1.0
+    main-is: SolverValidationTest.hs
+    hs-source-dirs:
+        test
+        src
+    build-depends:
+        base >=4.20 && <4.21
+    other-modules:
+        Sudoku.Types
+        Sudoku.Board
+        Sudoku.Regions
+        Sudoku.Candidates
+        Sudoku.Solver
+    default-language: Haskell2010
+    ghc-options: -Wall
+
+
+test-suite solver-visual-validation
+    type: exitcode-stdio-1.0
+    main-is: SolverVisualValidation.hs
+    hs-source-dirs:
+        test
+        src
+    build-depends:
+        base >=4.20 && <4.21
+    other-modules:
+        Sudoku.Types
+        Sudoku.Board
+        Sudoku.Regions
+        Sudoku.Candidates
+        Sudoku.Solver
+    default-language: Haskell2010
+    ghc-options: -Wall
+test-suite evaluator-validation
+    type: exitcode-stdio-1.0
+    main-is: EvaluatorValidationTest.hs
+    hs-source-dirs:
+        test
+        src
+    build-depends:
+        base >=4.20 && <4.21
+    default-language: Haskell2010
+    ghc-options: -Wall
+
+
+test-suite generator-evaluator-test
+    type: exitcode-stdio-1.0
+    main-is: GeneratorEvaluatorTest.hs
+
+    hs-source-dirs:
+        test
+        src
+
+    build-depends:
+        base >=4.20 && <4.21, random
+
+    other-modules:
+        Sudoku.Types
+        Sudoku.Board
+        Sudoku.Regions
+        Sudoku.Candidates
+        Sudoku.Solver
+        Sudoku.Random
+        Sudoku.Generator
+        Sudoku.Generator.Complete
+        Sudoku.Generator.Removal
+        Sudoku.Logic.Types
+        Sudoku.Logic.CandidateState
+        Sudoku.Logic.Step
+        Sudoku.Logic.Techniques
+        Sudoku.Evaluation.Types
+        Sudoku.Evaluation.Classifier
+        Sudoku.Evaluation.LogicSolver
+        Sudoku.Evaluation.Scoring
+        Sudoku.Evaluation.Evaluator
+
+    default-language: Haskell2010
+    ghc-options: -Wall
+
+test-suite intelligent-generator-test
+    type: exitcode-stdio-1.0
+    main-is: GeneratorLevelTest.hs
+
+    hs-source-dirs:
+        test
+        src
+
+    build-depends:
+        base >=4.20 && <4.21,
+        time, 
+        random
+
+    other-modules:
+        Sudoku.Types
+        Sudoku.Board
+        Sudoku.Regions
+        Sudoku.Candidates
+        Sudoku.Solver
+        Sudoku.Random
+        Sudoku.Generator
+        Sudoku.Generator.Complete
+        Sudoku.Generator.Removal
+        Sudoku.Logic.Types
+        Sudoku.Logic.CandidateState
+        Sudoku.Logic.Step
+        Sudoku.Logic.Techniques
+        Sudoku.Evaluation.Types
+        Sudoku.Evaluation.Classifier
+        Sudoku.Evaluation.LogicSolver
+        Sudoku.Evaluation.Scoring
+        Sudoku.Evaluation.Evaluator
+        Sudoku.Generator.Intelligent.Types
+        Sudoku.Generator.Intelligent.Difficulty
+        Sudoku.Generator.Intelligent.Intelligent
+        Sudoku.Generator.Intelligent.Search
+        Sudoku.Generator.Intelligent.Opportunities
+        Sudoku.Generator.Intelligent.Heuristic
+
+    default-language: Haskell2010
+    ghc-options: -Wall

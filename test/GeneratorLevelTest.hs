@@ -1,37 +1,54 @@
+
 -- ============================================================
--- GeneratorLevelTest (version rapida con diagnostico)
+-- GeneratorLevelTest
+--
+-- Bateria de diagnostico y comparacion de configuraciones.
 --
 -- Uso:
---   cabal run generator-level-test -- [nivel] [muestras] [maxEvaluations] [maxRestarts] [segundosPorTablero]
---
---   nivel      : Easy | Medium | Hard | all     (por defecto: all)
---   muestras   : tableros por nivel              (por defecto: 3)
---   maxEvaluations : tope de evaluaciones/busqueda (por defecto: 300)
---   maxRestarts    : reinicios por tablero         (por defecto: 2)
---   segundosPorTablero : timeout por tablero       (por defecto: 60)
---
--- Ejemplos:
 --   cabal run generator-level-test
---   cabal run generator-level-test -- Easy 5
---   cabal run generator-level-test -- Hard 3 1000 4 120
+--   cabal run generator-level-test -- Hard
+--   cabal run generator-level-test -- Medium 3
+--   cabal run generator-level-test -- all 5
 --
--- Para cada tablero comprueba, de forma independiente al
--- generador: validez, solucion unica, pistas minimas, nivel
--- segun evaluate, tecnicas permitidas/propias y prueba cruzada
--- con isSolvedByLogic. Para los resultados NO exactos explica
--- que nivel/tecnica tienen realmente.
+-- Argumentos:
+--   nivel   : Easy | Medium | Hard | all
+--   muestras: cantidad de tableros por nivel y configuracion
+--
+-- Se prueban automaticamente cinco perfiles:
+--   Fast, Low, Medium, High, Extended.
+--
+-- Cada muestra comprueba:
+--   - Validez del tablero.
+--   - Solucion unica.
+--   - Minimo de pistas.
+--   - Consistencia de Evaluation.
+--   - Dificultad real.
+--   - Tecnicas permitidas.
+--   - Tecnica propia del nivel.
+--   - isSolvedByLogic.
+--
+-- Los resultados aproximados tambien se reevalúan para
+-- identificar su dificultad real.
+--
+-- El tiempo de generacion se mide por separado de las
+-- comprobaciones posteriores.
 -- ============================================================
+
 module Main (main) where
 
 import Control.Monad (forM, unless)
-import Data.List (nub)
-import System.CPUTime (getCPUTime)
+import qualified Control.Exception as E
+
+import Data.List (nub, sort)
+
+import GHC.Clock (getMonotonicTimeNSec)
+
 import System.Environment (getArgs)
 import System.Exit (exitFailure, exitSuccess)
 import System.IO (BufferMode(..), hFlush, hSetBuffering, stdout)
 import System.Timeout (timeout)
+
 import Text.Printf (printf)
-import Text.Read (readMaybe)
 
 import Sudoku.Types (Board, boardSize)
 import Sudoku.Board (getCell, isValidBoard)
@@ -40,18 +57,62 @@ import Sudoku.Solver (countSolutions)
 import Sudoku.Evaluation.Classifier (difficultyLimit)
 import Sudoku.Evaluation.Evaluator (evaluate)
 import Sudoku.Evaluation.LogicSolver (isSolvedByLogic)
+
 import Sudoku.Evaluation.Types
     ( Difficulty(..)
     , Evaluation(..)
     , LogicOutcome(..)
     )
+
 import Sudoku.Logic.Types (LogicStep(..))
 
-import Sudoku.Generator.Intelligent.Intelligent (generateIntelligentSudoku)
+import Sudoku.Generator.Intelligent.Intelligent
+    ( generateIntelligentSudoku )
+
 import Sudoku.Generator.Intelligent.Types
     ( GenerationResult(..)
     , SearchConfig(..)
     )
+
+import Data.Word (Word64)
+
+import Sudoku.Evaluation.Types
+    ( Difficulty(..)
+    , Evaluation(..)
+    , EvaluationError
+    )
+-- ============================================================
+-- CONFIGURACIONES
+-- ============================================================
+
+data Profile = Profile
+    { profileName    :: String
+    , profileConfig  :: SearchConfig
+    , profileTimeout :: Int
+    }
+
+profiles :: [Profile]
+profiles =
+    [ makeProfile "Fast"     100 1 10
+    , makeProfile "Low"      300 2 20
+    , makeProfile "Medium"   500 3 40
+    , makeProfile "High"    1000 4 90
+    , makeProfile "Extended" 1500 5 120
+    ]
+
+makeProfile :: String -> Int -> Int -> Int -> Profile
+makeProfile name evaluations restarts seconds =
+    Profile
+        { profileName = name
+        , profileConfig = SearchConfig
+            { beamWidth      = 5
+            , maxDepth       = 30
+            , maxEvaluations = evaluations
+            , maxRestarts    = restarts
+            , maxMoves       = 20
+            }
+        , profileTimeout = seconds
+        }
 
 
 -- ============================================================
@@ -59,10 +120,8 @@ import Sudoku.Generator.Intelligent.Types
 -- ============================================================
 
 data Settings = Settings
-    { setLevels      :: [Difficulty]
-    , setSamples     :: Int
-    , setConfig      :: SearchConfig
-    , setTimeoutSecs :: Int
+    { setLevels  :: [Difficulty]
+    , setSamples :: Int
     }
 
 minExactRate :: Double
@@ -74,35 +133,39 @@ minClues = 17
 parseSettings :: [String] -> Settings
 parseSettings args =
     Settings
-        { setLevels      = levels
-        , setSamples     = intAt 1 5
-        , setTimeoutSecs = intAt 4 60
-        , setConfig      = SearchConfig
-            { beamWidth      = 5
-            , maxDepth       = 30
-            , maxEvaluations = intAt 2 300
-            , maxRestarts    = intAt 3 2
-            , maxMoves       = 20
-            }
+        { setLevels  = levels
+        , setSamples = max 1 (intAt 1 2)
         }
   where
     levels = case args of
         (a : _) | Just d <- lookup a named -> [d]
         _                                  -> [minBound .. maxBound]
 
-    named = [ ("Easy", Easy), ("Medium", Medium), ("Hard", Hard) ]
+    named =
+        [ ("Easy", Easy)
+        , ("Medium", Medium)
+        , ("Hard", Hard)
+        ]
 
     intAt :: Int -> Int -> Int
-    intAt i def = case drop i args of
-        (x : _) | Just n <- readMaybe x -> n
-        _                               -> def
+    intAt i def =
+        case drop i args of
+            (x : _) ->
+                case reads x of
+                    [(n, "")] -> n
+                    _         -> def
+            _ -> def
 
 
 -- ============================================================
--- MODELO
+-- RESULTADOS
 -- ============================================================
 
-data Kind = Exact | Approximate | NoCandidate | TimedOut
+data Kind
+    = Exact
+    | Approximate
+    | NoCandidate
+    | TimedOut
     deriving (Eq, Show)
 
 data Sample = Sample
@@ -115,9 +178,16 @@ data Sample = Sample
     , sampleSeconds  :: Double
     }
 
+data LevelReport = LevelReport
+    { reportLevel     :: Difficulty
+    , reportSamples   :: [Sample]
+    , reportExactRate :: Double
+    , reportPassed    :: Bool
+    }
+
 
 -- ============================================================
--- COMPROBACIONES
+-- UTILIDADES
 -- ============================================================
 
 countClues :: Board -> Int
@@ -131,59 +201,23 @@ countClues board =
 
 basicFailures :: Board -> [String]
 basicFailures board =
-    [ "tablero invalido (hay repetidos)" | not (isValidBoard board) ]
+    [ "tablero invalido (hay repetidos)"
+    | not (isValidBoard board)
+    ]
     ++
-    [ "menos de " ++ show minClues ++ " pistas (" ++ show clues ++ ")"
+    [ "menos de " ++ show minClues
+        ++ " pistas (" ++ show clues ++ ")"
     | clues < minClues
     ]
     ++
-    [ "no tiene solucion unica (soluciones: " ++ show solutions ++ ")"
+    [ "no tiene solucion unica (soluciones: "
+        ++ show solutions ++ ")"
     | solutions /= 1
     ]
   where
     clues     = countClues board
     solutions = countSolutions board
 
-levelFailures :: Difficulty -> Board -> Evaluation -> [String]
-levelFailures level board returned =
-    case evaluate board of
-        Left err ->
-            [ "evaluate falla sobre el tablero devuelto: " ++ show err ]
-
-        Right fresh ->
-            [ "la Evaluation del generador difiere de re-evaluar"
-            | fresh /= returned
-            ]
-            ++
-            [ "no se resuelve solo con logica: "
-                ++ show (evaluationOutcome fresh)
-            | evaluationOutcome fresh /= SolvedByLogic
-            ]
-            ++
-            [ "evaluate lo clasifica como " ++ show (evaluationDifficulty fresh)
-                ++ " y se pidio " ++ show level
-            | evaluationDifficulty fresh /= Just level
-            ]
-            ++
-            [ "usa tecnicas por encima del limite de " ++ show level
-            | any ((> difficultyLimit level) . stepTechnique)
-                  (evaluationSteps fresh)
-            ]
-            ++
-            [ "no usa la tecnica propia de " ++ show level
-            | level /= Easy
-            , evaluationHardest fresh /= Just (difficultyLimit level)
-            ]
-            ++
-            [ "isSolvedByLogic no lo resuelve con el limite de " ++ show level
-            | not (isSolvedByLogic (difficultyLimit level) board)
-            ]
-            ++
-            [ "es demasiado facil: se resuelve con el limite de " ++ show lower
-            | level /= minBound
-            , let lower = pred level
-            , isSolvedByLogic (difficultyLimit lower) board
-            ]
 
 describe :: Evaluation -> String
 describe ev =
@@ -193,129 +227,475 @@ describe ev =
 
 
 -- ============================================================
+-- DIAGNOSTICO DE DIFICULTAD
+-- ============================================================
+
+evaluationFailures
+    :: Difficulty
+    -> Board
+    -> Evaluation
+    -> Evaluation
+    -> [String]
+
+evaluationFailures level board returned fresh =
+    [ "la Evaluation del generador difiere de re-evaluar"
+    | fresh /= returned
+    ]
+    ++
+    [ "no se resuelve solo con logica: "
+        ++ show (evaluationOutcome fresh)
+    | evaluationOutcome fresh /= SolvedByLogic
+    ]
+    ++
+    [ "evaluate lo clasifica como "
+        ++ show (evaluationDifficulty fresh)
+        ++ " y se pidio " ++ show level
+    | evaluationDifficulty fresh /= Just level
+    ]
+    ++
+    [ "usa tecnicas por encima del limite de " ++ show level
+    | any ((> difficultyLimit level) . stepTechnique)
+          (evaluationSteps fresh)
+    ]
+    ++
+    [ "no usa la tecnica propia de " ++ show level
+    | level /= Easy
+    , evaluationHardest fresh /= Just (difficultyLimit level)
+    ]
+    ++
+    [ "isSolvedByLogic no lo resuelve con el limite de " ++ show level
+    | not (isSolvedByLogic (difficultyLimit level) board)
+    ]
+    ++
+    [ "es demasiado facil: se resuelve con el limite de "
+        ++ show lower
+    | level /= minBound
+    , let lower = pred level
+    , isSolvedByLogic (difficultyLimit lower) board
+    ]
+
+
+-- ============================================================
+-- VALIDACION DE UN TABLERO
+-- ============================================================
+
+validateBoard
+    :: Difficulty
+    -> Bool
+    -> Board
+    -> Evaluation
+    -> [String]
+
+validateBoard level mustBeExact board returned =
+    basicFailures board
+    ++
+    case evaluate board of
+        Left err ->
+            [ "evaluate falla sobre el tablero devuelto: "
+                ++ show err
+            ]
+
+        Right fresh ->
+            [ "la Evaluation del generador difiere de re-evaluar"
+            | fresh /= returned
+            ]
+            ++
+            if mustBeExact
+                then evaluationFailures level board returned fresh
+                else
+                    [ "el candidato aproximado no se resuelve con logica"
+                    | evaluationOutcome fresh /= SolvedByLogic
+                    ]
+
+
+-- ============================================================
 -- UNA MUESTRA
 -- ============================================================
 
-runSample :: Settings -> Difficulty -> IO Sample
-runSample settings level = do
-    start  <- getCPUTime
-    result <- timeout (setTimeoutSecs settings * 1000000)
-                      (generateIntelligentSudoku level (setConfig settings))
-    end    <- getCPUTime
+runSample :: Profile -> Difficulty -> IO Sample
+runSample profile level = do
 
-    let seconds = fromIntegral (end - start) / 1.0e12 :: Double
-        blank   = Sample NoCandidate Nothing [] 0 0 "" seconds
+    start <- getMonotonicTimeNSec
+
+    result <- timeout
+        (profileTimeout profile * 1000000)
+        (do
+            generated <- generateIntelligentSudoku
+                level
+                (profileConfig profile)
+
+            -- Fuerza la evaluacion completa del resultado para
+            -- evitar medir solamente la construccion perezosa.
+            _ <- E.evaluate (length (show generated))
+
+            pure generated
+        )
+
+    end <- getMonotonicTimeNSec
+
+    let seconds =
+            fromIntegral (end - start) / 1.0e9 :: Double
+
+        blank =
+            Sample NoCandidate Nothing [] 0 0 "" seconds
 
     pure $ case result of
+
         Nothing ->
-            blank { sampleKind = TimedOut
-                  , sampleNote = "supero el timeout" }
+            blank
+                { sampleKind = TimedOut
+                , sampleNote = "supero el timeout"
+                }
 
         Just NoCandidateFound ->
-            blank { sampleNote = "el generador no devolvio ningun tablero" }
+            blank
+                { sampleKind = NoCandidate
+                , sampleNote = "el generador no encontro candidato"
+                }
 
         Just (ExactDifficulty board ev) ->
-            blank { sampleKind     = Exact
-                  , sampleBoard    = Just board
-                  , sampleFailures = basicFailures board
-                                     ++ levelFailures level board ev
-                  , sampleClues    = countClues board
-                  , sampleScore    = evaluationScore ev
-                  , sampleNote     = describe ev
-                  }
+            blank
+                { sampleKind = Exact
+                , sampleBoard = Just board
+                , sampleFailures =
+                    validateBoard level True board ev
+                , sampleClues = countClues board
+                , sampleScore = evaluationScore ev
+                , sampleNote =
+                    "objetivo=" ++ show level
+                    ++ " | " ++ describe ev
+                }
 
         Just (BestAvailable board ev) ->
-            blank { sampleKind     = Approximate
-                  , sampleBoard    = Just board
-                  , sampleFailures = basicFailures board
-                  , sampleClues    = countClues board
-                  , sampleScore    = evaluationScore ev
-                  , sampleNote     = describe ev
-                  }
+            blank
+                { sampleKind = Approximate
+                , sampleBoard = Just board
+                , sampleFailures =
+                    validateBoard level False board ev
+                , sampleClues = countClues board
+                , sampleScore = evaluationScore ev
+                , sampleNote =
+                    "objetivo=" ++ show level
+                    ++ " | CANDIDATO APROXIMADO | "
+                    ++ describe ev
+                }
 
 
 -- ============================================================
--- NIVEL
+-- ESTADISTICAS
 -- ============================================================
 
-data LevelReport = LevelReport
-    { reportLevel     :: Difficulty
-    , reportSamples   :: [Sample]
-    , reportExactRate :: Double
-    , reportPassed    :: Bool
-    }
+average :: [Double] -> Double
+average [] = 0
+average xs = sum xs / fromIntegral (length xs)
 
-runLevel :: Settings -> Difficulty -> IO LevelReport
-runLevel settings level = do
-    printf "\n=== %s (%d tableros) ===\n" (show level) (setSamples settings)
+median :: [Double] -> Double
+median [] = 0
+median xs
+    | odd n     = sorted !! (n `div` 2)
+    | otherwise =
+        (sorted !! (n `div` 2 - 1)
+        + sorted !! (n `div` 2)) / 2
+  where
+    sorted = sort xs
+    n = length xs
+
+countKind :: Kind -> [Sample] -> Int
+countKind kind =
+    length . filter ((== kind) . sampleKind)
+
+countFailures :: [Sample] -> Int
+countFailures =
+    length . filter (not . null . sampleFailures)
+
+sampleTimes :: [Sample] -> [Double]
+sampleTimes = map sampleSeconds
+
+printStatistics :: [Sample] -> IO ()
+printStatistics samples = do
+
+    let times = sampleTimes samples
+
+    printf "  Tiempo medio:       %.2fs\n" (average times)
+    printf "  Tiempo mediano:     %.2fs\n" (median times)
+
+    printf "  Tiempo minimo:      %.2fs\n"
+        (if null times then 0 else minimum times)
+
+    printf "  Tiempo maximo:      %.2fs\n"
+        (if null times then 0 else maximum times)
+
+    printf "  Exactos:            %d\n"
+        (countKind Exact samples)
+
+    printf "  Aproximados:        %d\n"
+        (countKind Approximate samples)
+
+    printf "  Sin candidato:      %d\n"
+        (countKind NoCandidate samples)
+
+    printf "  Timeouts:           %d\n"
+        (countKind TimedOut samples)
+
+    printf "  Tableros invalidos: %d\n"
+        (countFailures samples)
+
+
+-- ============================================================
+-- EXPERIMENTO POR NIVEL Y CONFIGURACION
+-- ============================================================
+
+runExperiment
+    :: Settings
+    -> Profile
+    -> Difficulty
+    -> IO LevelReport
+
+runExperiment settings profile level = do
+
+    let cfg = profileConfig profile
+
+    putStrLn "\n------------------------------------------------------------"
+
+    printf "PERFIL: %s | NIVEL: %s | MUESTRAS: %d\n"
+        (profileName profile)
+        (show level)
+        (setSamples settings)
+
+    printf "Evaluaciones=%d | Reinicios=%d | Beam=%d | Depth=%d | Moves=%d | Timeout=%ds\n"
+        (maxEvaluations cfg)
+        (maxRestarts cfg)
+        (beamWidth cfg)
+        (maxDepth cfg)
+        (maxMoves cfg)
+        (profileTimeout profile)
+
+    putStrLn "------------------------------------------------------------"
 
     samples <- forM [1 .. setSamples settings] $ \i -> do
-        printf "  #%02d  generando... " i
-        hFlush stdout
-        s <- runSample settings level
-        printf "%-11s pistas=%2d score=%3d %.1fs%s\n"
-            (show (sampleKind s))
-            (sampleClues s)
-            (sampleScore s)
-            (sampleSeconds s)
-            (if null (sampleFailures s) then "" else "  <-- FALLO" :: String)
-        unless (null (sampleNote s)) $
-            putStrLn ("        " ++ sampleNote s)
-        mapM_ (\f -> putStrLn ("        - " ++ f)) (sampleFailures s)
-        hFlush stdout
-        pure s
 
-    let boards    = [b | Just b <- map sampleBoard samples]
-        exact     = length (filter ((== Exact) . sampleKind) samples)
-        bugs      = length (filter (not . null . sampleFailures) samples)
-        exactRate = fromIntegral exact / fromIntegral (setSamples settings)
-        noRepeats = length (nub boards) == length boards
+        printf "  #%02d generando... " i
+        hFlush stdout
 
-    unless noRepeats $ putStrLn "  FALLO: hay tableros repetidos"
+        sample <- runSample profile level
+
+        printf "%-11s pistas=%2d score=%3d tiempo=%7.2fs%s\n"
+            (show (sampleKind sample))
+            (sampleClues sample)
+            (sampleScore sample)
+            (sampleSeconds sample)
+            (if null (sampleFailures sample)
+                then ""
+                else " <-- VALIDACION FALLIDA" :: String)
+
+        unless (null (sampleNote sample)) $
+            putStrLn ("       " ++ sampleNote sample)
+
+        mapM_ (\failure ->
+            putStrLn ("       - " ++ failure)
+            ) (sampleFailures sample)
+
+        hFlush stdout
+
+        pure sample
+
+    let boards =
+            [ board
+            | Just board <- map sampleBoard samples
+            ]
+
+        noRepeats =
+            length (nub boards) == length boards
+
+        exact =
+            countKind Exact samples
+
+        exactRate =
+            fromIntegral exact
+            / fromIntegral (setSamples settings)
+
+        bugs =
+            countFailures samples
+
+        passed =
+            bugs == 0
+            && noRepeats
+            && exactRate >= minExactRate
+
+    unless noRepeats $
+        putStrLn "  ADVERTENCIA: hay tableros repetidos en este experimento"
+
+    putStrLn "\n  ESTADISTICAS DEL EXPERIMENTO:"
+    printStatistics samples
 
     pure LevelReport
-        { reportLevel     = level
-        , reportSamples   = samples
+        { reportLevel = level
+        , reportSamples = samples
         , reportExactRate = exactRate
-        , reportPassed    = bugs == 0 && noRepeats && exactRate >= minExactRate
+        , reportPassed = passed
         }
 
 
 -- ============================================================
--- RESUMEN Y MAIN
+-- RESUMEN GLOBAL
 -- ============================================================
 
-printSummary :: [LevelReport] -> IO ()
-printSummary reports = do
-    putStrLn "\n==================== RESUMEN ===================="
-    printf "%-8s %8s %8s %8s %8s %8s\n"
-        ("Nivel" :: String) ("Exactos" :: String) ("Aprox." :: String)
-        ("Sin res." :: String) ("Timeout" :: String) ("Estado" :: String)
-    mapM_ row reports
+printGlobalSummary
+    :: [(String, Difficulty, LevelReport)]
+    -> IO ()
+
+printGlobalSummary reports = do
+
+    putStrLn "\n\n============================================================"
+    putStrLn "                 RESUMEN GLOBAL"
+    putStrLn "============================================================"
+
+    printf "%-11s %-8s %8s %8s %8s %8s %9s %8s\n"
+        ("Perfil" :: String)
+        ("Nivel" :: String)
+        ("Exactos" :: String)
+        ("Aprox." :: String)
+        ("SinRes." :: String)
+        ("Timeout" :: String)
+        ("Media(s)" :: String)
+        ("Estado" :: String)
+
+    mapM_ printRow reports
+
+    putStrLn "============================================================"
+
   where
-    count k r = length (filter ((== k) . sampleKind) (reportSamples r))
-    row r =
-        printf "%-8s %7.0f%% %8d %8d %8d %8s\n"
-            (show (reportLevel r))
-            (reportExactRate r * 100)
-            (count Approximate r)
-            (count NoCandidate r)
-            (count TimedOut r)
-            (if reportPassed r then "OK" else "FALLO" :: String)
+
+    printRow (name, level, report) = do
+
+        let samples = reportSamples report
+
+        printf "%-11s %-8s %7.0f%% %8d %8d %8d %9.2f %8s\n"
+            name
+            (show level)
+            (reportExactRate report * 100)
+            (countKind Approximate samples)
+            (countKind NoCandidate samples)
+            (countKind TimedOut samples)
+            (average (sampleTimes samples))
+            (if reportPassed report
+                then "OK"
+                else "FALLO" :: String)
+
+
+-- ============================================================
+-- ANALISIS COMPARATIVO
+-- ============================================================
+
+printComparativeAnalysis
+    :: [(String, Difficulty, LevelReport)]
+    -> IO ()
+
+printComparativeAnalysis reports = do
+
+    putStrLn "\n\n============================================================"
+    putStrLn "              ANALISIS COMPARATIVO"
+    putStrLn "============================================================"
+
+    mapM_ analyzeLevel [Easy, Medium, Hard]
+
+  where
+
+    analyzeLevel level = do
+
+        let selected =
+                [ (name, report)
+                | (name, currentLevel, report) <- reports
+                , currentLevel == level
+                ]
+
+        putStrLn ("\nNivel: " ++ show level)
+
+        mapM_ printProfile selected
+
+        let exactRates =
+                [ reportExactRate report
+                | (_, report) <- selected
+                ]
+
+            times =
+                [ average (sampleTimes (reportSamples report))
+                | (_, report) <- selected
+                ]
+
+        case selected of
+            [] -> pure ()
+
+            _ -> do
+                printf "  Mejor tasa exacta: %.1f%%\n"
+                    (maximum exactRates * 100)
+
+                printf "  Menor tiempo medio: %.2fs\n"
+                    (minimum times)
+
+    printProfile (name, report) = do
+
+        let samples = reportSamples report
+
+        printf "  %-11s exactos=%5.1f%% media=%7.2fs mediana=%7.2fs aprox=%d timeout=%d\n"
+            name
+            (reportExactRate report * 100)
+            (average (sampleTimes samples))
+            (median (sampleTimes samples))
+            (countKind Approximate samples)
+            (countKind TimedOut samples)
+
+
+-- ============================================================
+-- MAIN
+-- ============================================================
 
 main :: IO ()
 main = do
+
     hSetBuffering stdout LineBuffering
+
     settings <- parseSettings <$> getArgs
 
-    let cfg = setConfig settings
-    printf "Niveles: %s | muestras: %d | maxEvaluations: %d | maxRestarts: %d | timeout: %ds\n"
-        (show (setLevels settings)) (setSamples settings)
-        (maxEvaluations cfg) (maxRestarts cfg) (setTimeoutSecs settings)
+    putStrLn "\n============================================================"
+    putStrLn "       GENERATOR LEVEL - DIAGNOSTIC BENCHMARK"
+    putStrLn "============================================================"
 
-    reports <- mapM (runLevel settings) (setLevels settings)
-    printSummary reports
+    printf "Niveles: %s\n" (show (setLevels settings))
+    printf "Muestras por configuracion: %d\n" (setSamples settings)
+    printf "Perfiles: %d\n" (length profiles)
 
-    if all reportPassed reports
-        then putStrLn "\nRESULTADO: TODOS LOS NIVELES CORRECTOS" >> exitSuccess
-        else putStrLn "\nRESULTADO: HAY NIVELES CON FALLOS"      >> exitFailure
+    putStrLn "\nADVERTENCIA: los experimentos pueden tardar bastante."
+    putStrLn "Se ejecutan secuencialmente para evitar competencia por CPU."
+
+    reports <- forM
+        [ (profile, level)
+        | profile <- profiles
+        , level <- setLevels settings
+        ]
+        $ \(profile, level) -> do
+
+            report <- runExperiment settings profile level
+
+            pure
+                ( profileName profile
+                , level
+                , report
+                )
+
+    printGlobalSummary reports
+    printComparativeAnalysis reports
+
+    let allPassed =
+            all
+                (\(_, _, report) -> reportPassed report)
+                reports
+
+    if allPassed
+        then do
+            putStrLn "\nRESULTADO: TODOS LOS EXPERIMENTOS SUPERAN LOS CRITERIOS."
+            exitSuccess
+
+        else do
+            putStrLn "\nRESULTADO: HAY CONFIGURACIONES QUE NECESITAN REVISION."
+            exitFailure
