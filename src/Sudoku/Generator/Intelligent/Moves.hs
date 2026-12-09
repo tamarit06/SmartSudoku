@@ -24,9 +24,7 @@ generateMoves
     -> [ClueChange]
 
 generateMoves objective solution candidate analysis =
-    if null directedMoves
-        then exploratoryMoves
-        else directedMoves
+  nub (directedMoves ++ exploratoryMoves)
     where
         board = candidateBoard candidate
         history = candidateHistory candidate

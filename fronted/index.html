@@ -1,13 +1,14 @@
+
 <!DOCTYPE html>
 <html lang="es">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#10131c">
     <title>SmartSudoku</title>
     <link rel="stylesheet" href="styles.css">
 </head>
-<script src="app.js"></script>
 
 <body>
 
@@ -36,30 +37,44 @@
                     <div>
                         <p class="section-label">YOUR PUZZLE</p>
                         <h3>Sudoku Board</h3>
-                        <p id="game-message" class="game-message" aria-live="polite">
+                        <p
+                            id="game-message"
+                            class="game-message"
+                            aria-live="polite"
+                        >
                             Generate a Sudoku to start playing.
                         </p>
                     </div>
 
-                    <span class="difficulty-badge" id="difficulty-label">
+                    <span
+                        class="difficulty-badge"
+                        id="difficulty-label"
+                    >
                         Not generated
                     </span>
                 </div>
 
-                <div class="sudoku-board" id="sudoku-board" role="grid" aria-label="Sudoku board">
+                <div
+                    class="sudoku-board"
+                    id="sudoku-board"
+                    role="grid"
+                    aria-label="Sudoku board"
+                >
                 </div>
 
                 <div class="number-pad">
-                    <button>1</button>
-                    <button>2</button>
-                    <button>3</button>
-                    <button>4</button>
-                    <button>5</button>
-                    <button>6</button>
-                    <button>7</button>
-                    <button>8</button>
-                    <button>9</button>
-                    <button class="erase-button">⌫</button>
+                    <button type="button">1</button>
+                    <button type="button">2</button>
+                    <button type="button">3</button>
+                    <button type="button">4</button>
+                    <button type="button">5</button>
+                    <button type="button">6</button>
+                    <button type="button">7</button>
+                    <button type="button">8</button>
+                    <button type="button">9</button>
+                    <button type="button" class="erase-button">
+                        ⌫
+                    </button>
                 </div>
 
             </div>
@@ -79,9 +94,12 @@
                     <option value="Hard">Hard</option>
                 </select>
 
-                <button class="generate-button" id="generate-button">
-                    Generate Sudoku
-                    <span>→</span>
+                <button
+                    type="button"
+                    id="generate-button"
+                    class="generate-button"
+                >
+                    Generate Sudoku <span>→</span>
                 </button>
 
                 <div class="divider"></div>
@@ -90,7 +108,7 @@
                     <p class="section-label">GAME INFORMATION</p>
 
                     <div class="info-item">
-                        <span>Difficulty</span>
+                        <span>Achieved difficulty</span>
                         <strong id="current-difficulty">—</strong>
                     </div>
 
@@ -100,7 +118,11 @@
                     </div>
                 </div>
 
-                <button class="secondary-button" id="reset-button">
+                <button
+                    type="button"
+                    class="secondary-button"
+                    id="reset-button"
+                >
                     Reset board
                 </button>
 
@@ -114,6 +136,7 @@
 
     </main>
 
+    <script src="app.js"></script>
 </body>
 
 </html>

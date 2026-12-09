@@ -15,7 +15,7 @@ build-type:         Simple
 extra-doc-files:    CHANGELOG.md
 
 common shared
-    ghc-options:      -Wall
+    ghc-options:      -Wall -threaded
     default-language: Haskell2010
     build-depends:
         base >=4.20 && <4.21,
@@ -24,7 +24,8 @@ common shared
         scotty,
         text,
         http-types,
-        wai-cors
+        wai-cors,
+        
     other-modules:
         Sudoku.Types
         Sudoku.Regions
@@ -48,6 +49,7 @@ common shared
         Sudoku.Evaluation.LogicSolver
         Sudoku.Evaluation.Classifier
         Sudoku.Evaluation.Evaluator
+        Sudoku.Evaluation.Scoring
         Sudoku.Generator.Intelligent.Difficulty
         Sudoku.Generator.Intelligent.Types
         Sudoku.Generator.Intelligent.Opportunities
@@ -55,7 +57,10 @@ common shared
         Sudoku.Generator.Intelligent.Moves
         Sudoku.Generator.Intelligent.Search
         Sudoku.Generator.Intelligent.Intelligent
-        Sudoku.Ap
+        API.Routes
+        API.Services.GeneratorService
+        API.Types
+   
 executable SmartSudoku
     import:           shared
     main-is:          Main.hs
@@ -63,49 +68,50 @@ executable SmartSudoku
         app
         src
 
-test-suite SmartSudoku-tests
+test-suite generator-level-test
     type:             exitcode-stdio-1.0
-    main-is:          Spec.hs
+    main-is:          GeneratorLevelTest.hs
     hs-source-dirs:   test, src
-    other-modules:    Harness
-                      Fixtures
-                      StructureTests
-                      SolverTests
-                      LogicTests
-                      Sudoku.Types
-                      Sudoku.Regions
-                      Sudoku.Random
-                      Sudoku.Board
-                      Sudoku.Candidates
-                      Sudoku.Solver
-                      Sudoku.Generator
-                      Sudoku.Generator.Complete
-                      Sudoku.Generator.Removal
-                      Sudoku.Logic.Types
-                      Sudoku.Logic.CandidateState
-                      Sudoku.Logic.Step
-                      Sudoku.Logic.Techniques
-                      Sudoku.Logic.Techniques.NakedSingle
-                      Sudoku.Logic.Techniques.HiddenSingle
-                      Sudoku.Logic.Techniques.LockedCandidates
-                      Sudoku.Logic.Techniques.NakedPair
-                      EvaluationTests
-                      Sudoku.Evaluation.Types
-                      Sudoku.Evaluation.LogicSolver
-                      Sudoku.Evaluation.Classifier
-                      Sudoku.Evaluation.Evaluator
-                      IntelligentTests
-                      Sudoku.Generator.Intelligent.Types
-                      Sudoku.Generator.Intelligent.Difficulty
-                      Sudoku.Generator.Intelligent.Opportunities
-                      Sudoku.Generator.Intelligent.Heuristic
-                      OpportunitiesTests
-                       Sudoku.Generator.Intelligent.Moves
-                        Sudoku.Solver.Uniqueness
-                      Sudoku.Generator.Intelligent.Intelligent
-                      Sudoku.Generator.Intelligent.Search
-                    
-                       MovesTests
-    build-depends:    base, random
+    other-modules:  
+       Sudoku.Types
+        Sudoku.Regions
+        Sudoku.Board
+        Sudoku.Candidates
+        Sudoku.Solver
+        Sudoku.Generator
+        Sudoku.Random
+        Sudoku.Logic.Techniques
+        Sudoku.Logic.CandidateState
+        Sudoku.Logic.Types
+        Sudoku.Solver.Uniqueness
+        Sudoku.Generator.Complete
+        Sudoku.Generator.Removal
+        Sudoku.Logic.Techniques.NakedPair
+        Sudoku.Logic.Techniques.HiddenSingle
+        Sudoku.Logic.Techniques.LockedCandidates
+        Sudoku.Logic.Techniques.NakedSingle
+        Sudoku.Logic.Step
+        Sudoku.Evaluation.Types
+        Sudoku.Evaluation.LogicSolver
+        Sudoku.Evaluation.Classifier
+        Sudoku.Evaluation.Evaluator
+        Sudoku.Evaluation.Scoring
+        Sudoku.Generator.Intelligent.Difficulty
+        Sudoku.Generator.Intelligent.Types
+        Sudoku.Generator.Intelligent.Opportunities
+        Sudoku.Generator.Intelligent.Heuristic
+        Sudoku.Generator.Intelligent.Moves
+        Sudoku.Generator.Intelligent.Search
+        Sudoku.Generator.Intelligent.Intelligent
+        API.Routes
+        API.Services.GeneratorService
+        API.Types
+    
+    build-depends:    base, random,
+        aeson,
+        scotty,
+        text,
+        http-types,
+        wai-cors,
     default-language: Haskell2010
-    ghc-options:      -Wall
+    ghc-options:      -Wall -O1

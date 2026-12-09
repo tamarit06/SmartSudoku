@@ -26,7 +26,12 @@ import API.Routes (apiRoutes)
 
 corsPolicy :: CorsResourcePolicy
 corsPolicy = simpleCorsResourcePolicy
-    { corsOrigins = Just (["http://localhost:5500"], False)
+    { corsOrigins = Just
+    ( [ "http://localhost:5500"
+      , "http://127.0.0.1:5500"
+      ]
+    , False
+    )
     , corsMethods = ["GET", "POST", "OPTIONS"]
     , corsRequestHeaders = [hContentType]
     }

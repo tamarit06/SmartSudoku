@@ -25,6 +25,7 @@ import Sudoku.Generator.Intelligent.Types
 import Sudoku.Generator.Intelligent.Difficulty
     ( DifficultyProfile
     , matchesDifficultyProfile
+    , objectiveFor
     )
 
 import Sudoku.Generator.Intelligent.Opportunities
@@ -193,15 +194,20 @@ expandFrontier solution objective profile config frontier state =
         | otherwise =
             let parentBoard = candidateBoard parent
 
+                -- El objetivo se recalcula para cada padre: un tablero
+                -- que ya bajo a un nivel valido debe volver a subir.
+                parentObjective =
+                    objectiveFor profile (candidateEvaluation parent)
+
                 analysis =
                     analyzeOpportunities
-                        objective
+                        parentObjective
                         profile
                         parentBoard
 
                 availableMoves =
                     generateMoves
-                        objective
+                        parentObjective
                         solution
                         parent
                         analysis
@@ -216,7 +222,7 @@ expandFrontier solution objective profile config frontier state =
             in
                 case expandMoves
                         solution
-                        objective
+                        parentObjective
                         profile
                         config
                         parent
@@ -286,6 +292,8 @@ expandMoves solution objective profile config parent moves state
                         in
                             case evaluate newBoard of
 
+                                -- Un tablero sin solucion unica no cuenta
+                                -- como evaluacion: solo se marca visitado.
                                 Left _ ->
                                     expandMoves
                                         solution
@@ -294,7 +302,7 @@ expandMoves solution objective profile config parent moves state
                                         config
                                         parent
                                         remainingMoves
-                                        evaluatedState
+                                        (markVisited newBoard state)
 
                                 Right evaluation ->
                                     let candidate =
@@ -322,15 +330,20 @@ expandMoves solution objective profile config parent moves state
                                                     )
 
                                             else
-                                                let analysis =
+                                                let childObjective =
+                                                        objectiveFor
+                                                            profile
+                                                            evaluation
+
+                                                    analysis =
                                                         analyzeOpportunities
-                                                            objective
+                                                            childObjective
                                                             profile
                                                             newBoard
 
                                                     ranking =
                                                         rankCandidate
-                                                            objective
+                                                            childObjective
                                                             profile
                                                             candidate
                                                             analysis
