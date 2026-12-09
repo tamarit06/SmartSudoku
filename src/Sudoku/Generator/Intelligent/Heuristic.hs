@@ -15,7 +15,9 @@ import Sudoku.Evaluation.Types
     ( Evaluation(..)
     , Difficulty(..)
     , LogicOutcome(..)
+    , LogicRun(..)
     )
+import Sudoku.Evaluation.LogicSolver (solveLogically)
 import Sudoku.Generator.Intelligent.Types
     ( Candidate(..)
     , CandidateRanking(..)
@@ -85,6 +87,7 @@ rankCandidate objective profile candidate analysis
 
     | otherwise =
         Just (OnTrack
+            pressure
             proximity
             potentialCount
             progress
@@ -96,6 +99,15 @@ rankCandidate objective profile candidate analysis
         evaluation = candidateEvaluation candidate
 
         progress = logicalProgress candidate
+
+        -- Gradiente real hacia una dificultad mayor.
+        pressure =
+            case objective of
+                IncreaseDifficulty ->
+                    hardnessPressure profile (candidateBoard candidate)
+
+                DecreaseDifficulty ->
+                    negate (hardnessPressure profile (candidateBoard candidate))
 
         emptyCells = countEmptyCells (candidateBoard candidate)
 
@@ -122,6 +134,33 @@ rankCandidate objective profile candidate analysis
 
                 DecreaseDifficulty ->
                     negate (length (structuralPotentials analysis))
+
+-- ============================================================
+-- PRESION DE DIFICULTAD
+-- ============================================================
+
+-- Mide cuanto depende el tablero de tecnicas avanzadas.
+--
+-- Para cada tecnica permitida por el perfil se resuelve el tablero
+-- usando SOLO tecnicas hasta ese limite y se cuentan las casillas
+-- que quedan vacias al atascarse (0 si se resuelve del todo).
+--
+-- Un tablero Easy con muchas pistas se resuelve incluso con
+-- NakedSingle (presion 0). Al quitar pistas, NakedSingle empieza a
+-- atascarse (la presion sube) mucho antes de que HiddenSingle falle,
+-- asi que hay una pendiente que seguir hacia Medium y Hard.
+hardnessPressure :: DifficultyProfile -> Board -> Int
+hardnessPressure profile board =
+    sum
+        [ stuckCells (solveLogically limit board)
+        | limit <- allowedTechniques (profileDifficulty profile)
+        ]
+  where
+    stuckCells run =
+        case runOutcome run of
+            Stuck remaining -> remaining
+            _               -> 0
+
 
 -- ============================================================
 -- PROXIMIDAD A LA DIFICULTAD
