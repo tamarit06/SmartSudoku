@@ -1,3 +1,4 @@
+
 {-# LANGUAGE OverloadedStrings #-}
 
 module API.Routes
@@ -10,39 +11,48 @@ import Web.Scotty
     , json
     , jsonData
     , status
-    ,ActionM
+    , ActionM
     )
 
 import Network.HTTP.Types.Status
     ( status422
     )
+
 import Control.Monad.IO.Class (liftIO)
 
 import Data.Aeson (object, (.=))
 import Data.Text (Text)
 
 import API.Types
+
 import API.Services.GeneratorService
     ( generateSudoku
+    , generateRandomSudoku
     )
 
 import Sudoku.Generator.Intelligent.Types
     ( GenerationResult(..)
     )
+
 import Sudoku.Evaluation.Types
-    ( Evaluation
-    , evaluationDifficulty
+    ( evaluationDifficulty
     )
+
+
 apiRoutes :: ScottyM ()
 apiRoutes = do
 
+    -- Generacion inteligente por dificultad
+
     post "/api/sudoku/generate" $ do
+
         request <- jsonData :: ActionM GenerateSudokuRequest
 
         result <- liftIO $
-             generateSudoku (requestedDifficulty request)
+            generateSudoku (requestedDifficulty request)
 
         case result of
+
             ExactDifficulty board evaluation ->
                 json $ GenerateSudokuResponse
                     board
@@ -57,10 +67,28 @@ apiRoutes = do
                     (evaluationDifficulty evaluation)
                     BestAvailableStatus
 
-
             NoCandidateFound -> do
                 status status422
                 json $ object
                     [ "error" .=
                         ("No Sudoku candidate could be generated" :: Text)
+                    ]
+
+
+    -- Generacion aleatoria
+
+    post "/api/sudoku/generate/random" $ do
+
+        result <- liftIO generateRandomSudoku
+
+        case result of
+
+            Just board ->
+                json $ RandomSudokuResponse board
+
+            Nothing -> do
+                status status422
+                json $ object
+                    [ "error" .=
+                        ("Random Sudoku generation failed" :: Text)
                     ]

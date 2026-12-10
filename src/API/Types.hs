@@ -1,8 +1,10 @@
+
 {-# LANGUAGE OverloadedStrings #-}
 
 module API.Types
     ( GenerateSudokuRequest(..)
     , GenerateSudokuResponse(..)
+    , RandomSudokuResponse(..)
     , GenerationStatus(..)
     ) where
 
@@ -19,10 +21,10 @@ import Data.Aeson
 import Data.Text (Text)
 
 import Sudoku.Types (Board)
-import Sudoku.Evaluation.Types (Difficulty(..))
+import Sudoku.Evaluation.Types (Difficulty(..), Evaluation(..))
 
-import Sudoku.Evaluation.Types (Evaluation(..))
--- Request
+
+-- Request: generacion inteligente
 
 data GenerateSudokuRequest = GenerateSudokuRequest
     { requestedDifficulty :: Difficulty
@@ -44,13 +46,15 @@ instance FromJSON Difficulty where
             _        -> fail "Difficulty must be Easy, Medium or Hard"
 
 
--- Response
+-- Estados de generacion inteligente
 
 data GenerationStatus
     = Exact
     | BestAvailableStatus
     deriving (Eq, Show)
 
+
+-- Response: generacion inteligente
 
 data GenerateSudokuResponse = GenerateSudokuResponse
     { responseBoard :: Board
@@ -71,6 +75,21 @@ instance ToJSON GenerateSudokuResponse where
         ]
 
 
+-- Response: generacion aleatoria
+
+newtype RandomSudokuResponse = RandomSudokuResponse
+    { randomResponseBoard :: Board
+    } deriving (Eq, Show)
+
+
+instance ToJSON RandomSudokuResponse where
+    toJSON response = object
+        [ "board" .= randomResponseBoard response
+        ]
+
+
+-- Conversiones a JSON
+
 difficultyToText :: Difficulty -> Text
 difficultyToText Easy   = "Easy"
 difficultyToText Medium = "Medium"
@@ -78,5 +97,5 @@ difficultyToText Hard   = "Hard"
 
 
 statusToText :: GenerationStatus -> Text
-statusToText Exact              = "exact"
+statusToText Exact               = "exact"
 statusToText BestAvailableStatus = "bestAvailable"

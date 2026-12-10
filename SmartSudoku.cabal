@@ -20,7 +20,8 @@ common shared
     build-depends:
         base >=4.20 && <4.21,
         random,
-        http-types
+        http-types,
+        wai-cors
     other-modules:
         Sudoku.Types
         Sudoku.Regions
