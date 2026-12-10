@@ -1,4 +1,3 @@
-
 :root {
     --background: #10131c;
     --surface: #191e2b;
@@ -13,6 +12,7 @@
 
     --success: #6ee7a0;
     --error: #f28b8b;
+    --warning: #facc75;
 }
 
 * {
@@ -33,9 +33,11 @@ body {
 .header {
     height: 76px;
     padding: 0 8%;
+
     display: flex;
     justify-content: space-between;
     align-items: center;
+
     border-bottom: 1px solid var(--border);
 }
 
@@ -110,7 +112,8 @@ body {
     padding: 26px;
 }
 
-.game-header {
+.game-header,
+.solver-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -119,7 +122,8 @@ body {
 }
 
 .game-header h3,
-.settings-header h3 {
+.settings-header h3,
+.solver-header h3 {
     margin-top: 8px;
     font-size: 20px;
 }
@@ -191,8 +195,6 @@ body {
     cursor: pointer;
 }
 
-/* Separación de las regiones 3x3 */
-
 .cell:nth-child(3n) {
     border-right: 2px solid var(--primary);
 }
@@ -201,8 +203,6 @@ body {
 .cell:nth-child(n+46):nth-child(-n+54) {
     border-bottom: 2px solid var(--primary);
 }
-
-/* ESTADOS DE LAS CELDAS */
 
 .cell.given {
     color: var(--text);
@@ -220,9 +220,24 @@ body {
     outline-offset: -2px;
 }
 
-.cell:focus-visible {
-    outline: 2px solid var(--primary);
-    outline-offset: -2px;
+/* CELDA MODIFICADA POR EL SOLVER */
+
+.cell.solver-entry {
+    color: var(--success);
+    background: #1c302b;
+    animation: cellAppear 0.3s ease;
+}
+
+@keyframes cellAppear {
+    from {
+        background: #405c50;
+        transform: scale(0.9);
+    }
+
+    to {
+        background: #1c302b;
+        transform: scale(1);
+    }
 }
 
 /* NUMBER PAD */
@@ -262,32 +277,7 @@ body {
 /* SETTINGS */
 
 .settings-header {
-    margin-bottom: 28px;
-}
-
-.settings-panel label {
-    display: block;
-    color: var(--text-secondary);
-    font-size: 13px;
-    margin-bottom: 10px;
-}
-
-.settings-panel select {
-    width: 100%;
-    padding: 13px;
-
-    background: var(--surface-light);
-    color: var(--text);
-
-    border: 1px solid var(--border);
-    border-radius: 8px;
-
-    outline: none;
-    font-size: 14px;
-}
-
-.settings-panel select:focus {
-    border-color: var(--primary);
+    margin-bottom: 20px;
 }
 
 .generate-button {
@@ -312,13 +302,38 @@ body {
     background: var(--primary-hover);
 }
 
-.generate-button span {
-    margin-left: 8px;
-}
-
 .generate-button:disabled {
     opacity: 0.6;
     cursor: wait;
+}
+
+.secondary-button {
+    width: 100%;
+    padding: 12px;
+    margin-top: 10px;
+
+    border: 1px solid var(--border);
+    border-radius: 8px;
+
+    background: transparent;
+    color: var(--text);
+
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+.secondary-button:hover:not(:disabled) {
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+.secondary-button:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
+.stop-button {
+    color: var(--error);
 }
 
 .divider {
@@ -349,24 +364,104 @@ body {
     text-align: right;
 }
 
-/* RESET BUTTON */
+/* SOLVER */
 
-.secondary-button {
-    width: 100%;
-    padding: 12px;
-    margin-top: 15px;
-
-    border: 1px solid var(--border);
-    border-radius: 8px;
-
-    background: transparent;
-    color: var(--text);
-
-    cursor: pointer;
+.solver-section {
+    margin-top: 10px;
 }
 
-.secondary-button:hover {
-    border-color: var(--primary);
+.solver-header {
+    margin-bottom: 15px;
+}
+
+.step-counter {
+    padding: 7px 12px;
+    border-radius: 20px;
+    background: var(--surface-light);
+    color: var(--primary);
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.solver-controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.solver-controls .generate-button {
+    grid-column: 1 / -1;
+    margin-top: 0;
+}
+
+.solver-controls .secondary-button {
+    margin-top: 0;
+}
+
+/* STEP CARD */
+
+.step-card {
+    margin-top: 20px;
+    padding: 20px;
+
+    background: var(--surface-light);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+
+    min-height: 145px;
+}
+
+.step-placeholder {
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 1.7;
+}
+
+.step-number {
+    color: var(--primary);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
+}
+
+.step-title {
+    margin-top: 10px;
+    font-size: 17px;
+}
+
+.step-description {
+    margin-top: 10px;
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 1.7;
+}
+
+.step-technique {
+    display: inline-block;
+    margin-top: 14px;
+    padding: 6px 10px;
+
+    background: #302747;
+    color: var(--primary);
+
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.step-region {
+    margin-top: 10px;
+    color: var(--text-secondary);
+    font-size: 12px;
+}
+
+.solver-complete {
+    color: var(--success);
+}
+
+.solver-stuck {
+    color: var(--warning);
 }
 
 /* FOOTER */
@@ -423,5 +518,13 @@ footer {
 
     .game-header {
         align-items: flex-start;
+    }
+
+    .solver-controls {
+        grid-template-columns: 1fr;
+    }
+
+    .solver-controls .generate-button {
+        grid-column: auto;
     }
 }
