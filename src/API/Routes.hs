@@ -38,6 +38,16 @@ import Sudoku.Evaluation.Types
     ( evaluationDifficulty
     )
 
+import API.Services.LogicSolverService
+    ( solveSudokuLogically )
+
+import Sudoku.Evaluation.Types
+    ( LogicRun(..)
+    , LogicOutcome(..)
+    )
+
+import Sudoku.Logic.Types
+    ( SolverState(..) )
 
 apiRoutes :: ScottyM ()
 apiRoutes = do
@@ -92,3 +102,23 @@ apiRoutes = do
                     [ "error" .=
                         ("Random Sudoku generation failed" :: Text)
                     ]
+
+    -- Resolucion mediante tecnicas logicas.
+
+    post "/api/sudoku/solve/logically" $ do
+
+        request <- jsonData :: ActionM SolveLogicallyRequest
+
+        let board = logicalRequestBoard request
+            result = solveSudokuLogically board
+            finalState = runFinal result
+
+            response = SolveLogicallyResponse
+                { logicalResponseOutcome = runOutcome result
+                , logicalResponseSteps = runSteps result
+                , logicalResponseFinalBoard = stateBoard finalState
+                , logicalResponseRemainingCells =
+                    length (stateCandidates finalState)
+                }
+
+        json response

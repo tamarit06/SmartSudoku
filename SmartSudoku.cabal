@@ -57,6 +57,7 @@ common shared
          API.Types
          API.Routes
          API.Services.GeneratorService
+         API.Services.LogicSolverService
 
 executable SmartSudoku
     import:           shared
