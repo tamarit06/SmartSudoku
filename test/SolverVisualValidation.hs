@@ -3,30 +3,29 @@ module Main where
 
 import Control.Exception (evaluate)
 import Control.Monad (when)
+import Data.List (intercalate)
 import System.CPUTime (getCPUTime)
 import System.IO (hFlush, stdout)
+import Text.Printf (printf)
 
 import Sudoku.Types
 import Sudoku.Board
-import Sudoku.Evaluation.Types
-import Sudoku.Evaluation.LogicSolver
-import Sudoku.Logic.Types
-import Sudoku.Logic.Step (applyStep,initializeSolverState)
+import Sudoku.Solver
 
 -- Sudoku de prueba.
--- El punto representa una celda vacia.
+-- El punto representa una celda vacía.
 puzzle :: Board
 puzzle =
     map (map parseCell)
-        [ "6.83....4"
-        , "4.....296"
-        , "..9......"
-        , "...8..5.."
-        , "..6......"
-        , "..712...."
-        , "....3.7.."
-        , "....4..28"
-        , "5....9.4."
+        [ "530070000"
+        , "600195000"
+        , "098000060"
+        , "800060003"
+        , "400803001"
+        , "700020006"
+        , "060000280"
+        , "000419005"
+        , "000080079"
         ]
 
 parseCell :: Char -> Cell
@@ -34,209 +33,147 @@ parseCell '0' = Nothing
 parseCell '.' = Nothing
 parseCell c   = Just (read [c])
 
-
 main :: IO ()
 main = do
     putStrLn ""
     putStrLn "======================================"
     putStrLn "       SMART SUDOKU - SOLVER"
-    putStrLn "       LOGICAL VALIDATION"
+    putStrLn "       VISUAL VALIDATION"
     putStrLn "======================================"
-
     putStrLn ""
     putStrLn "Sudoku inicial:"
-    renderBoard puzzle []
+    renderBoard puzzle Nothing
 
     if not (isValidBoard puzzle)
         then putStrLn "ERROR: el tablero inicial no es valido."
         else do
             putStrLn ""
-            putStrLn "Tecnicas permitidas:"
-            putStrLn "Naked Single"
-            putStrLn "Hidden Single"
-            putStrLn "Locked Candidates"
-            putStrLn "Naked Pair"
-
-            putStrLn ""
             putStrLn "Presiona Enter para comenzar..."
             _ <- getLine
 
             start <- getCPUTime
+            let (solution, steps) = solveWithTrace puzzle
 
-            let result =
-                    solveLogically NakedPair puzzle
-
-            let steps = runSteps result
-                finalState = runFinal result
-                finalBoard = stateBoard finalState
-
-            -- Fuerza la evaluacion antes de detener el cronometro.
-            _ <- evaluate
-                (length steps
-                    + boardChecksum finalBoard
-                    + length (stateCandidates finalState))
-
+            -- Fuerza la evaluación del resultado y de la traza
+            -- antes de detener el cronómetro.
+            _ <- evaluate (length steps + maybe 0 boardChecksum solution)
             end <- getCPUTime
 
-            let elapsed =
-                    fromIntegral (end - start) / 1.0e12 :: Double
+            let elapsed = fromIntegral (end - start) / 1.0e12 :: Double
 
             putStrLn ""
             putStrLn "======================================"
             putStrLn "       EJECUCION DEL SOLVER"
             putStrLn "======================================"
 
-            replayedState <- replaySteps
-                (initializeSolverStateForReplay puzzle)
-                steps
+            finalBoard <- replaySteps puzzle steps
 
             putStrLn ""
             putStrLn "======================================"
             putStrLn "       RESULTADO FINAL"
             putStrLn "======================================"
 
-            putStrLn "Tablero final:"
-            renderBoard finalBoard []
+            case solution of
+                Nothing -> do
+                    putStrLn "El solver no encontro una solucion."
+                    putStrLn $ "Pasos registrados: " ++ show (length steps)
 
-            putStrLn ""
-            putStrLn $ "Resultado: " ++ show (runOutcome result)
-            putStrLn $ "Tablero completo: " ++ show (isComplete finalBoard)
-            putStrLn $ "Tablero valido: " ++ show (isValidBoard finalBoard)
-            putStrLn $ "Pistas originales conservadas: "
-                ++ show (preservesClues puzzle finalBoard)
+                Just solvedBoard -> do
+                    putStrLn "Solucion obtenida:"
+                    renderBoard solvedBoard Nothing
 
-            putStrLn $ "Casillas vacias: "
-                ++ show (length (stateCandidates finalState))
+                    putStrLn ""
+                    putStrLn $ "Tablero completo: " ++ show (isComplete solvedBoard)
+                    putStrLn $ "Tablero valido: " ++ show (isValidBoard solvedBoard)
+                    putStrLn $ "Pistas originales conservadas: "
+                        ++ show (preservesClues puzzle solvedBoard)
+                    putStrLn $ "Tiempo de ejecucion: " ++ show elapsed ++ " segundos"
+                    putStrLn $ "Eventos registrados: " ++ show (length steps)
 
-            putStrLn $ "Pasos logicos registrados: "
-                ++ show (length steps)
+                    when (isComplete solvedBoard
+                          && isValidBoard solvedBoard
+                          && preservesClues puzzle solvedBoard) $
+                        putStrLn "VALIDACION CORRECTA: el solver resolvio el Sudoku."
 
-            putStrLn $ "Tiempo de ejecucion: "
-                ++ show elapsed ++ " segundos"
+-- Reproduce los eventos de la traza sobre una copia del tablero.
+replaySteps :: Board -> [SolveStep] -> IO Board
+replaySteps board [] = return board
 
-            putStrLn $ "Reproduccion coincide con resultado: "
-                ++ show (replayedState == finalState)
-
-            putStrLn ""
-            case runOutcome result of
-                SolvedByLogic ->
-                    putStrLn
-                        "VALIDACION CORRECTA: Sudoku resuelto mediante logica."
-
-                Stuck remaining ->
-                    putStrLn
-                        ("ATASCO: no se pudo continuar. Casillas vacias: "
-                            ++ show remaining)
-
-                Contradiction ->
-                    putStrLn
-                        "ERROR: se detecto una contradiccion."
-
-
--- Inicializa el estado para reproducir la traza.
--- Se utiliza la misma funcion de inicializacion del solucionador.
-initializeSolverStateForReplay :: Board -> SolverState
-initializeSolverStateForReplay =initializeSolverState
-
-
--- Reproduce los pasos logicos en orden.
-replaySteps :: SolverState -> [LogicStep] -> IO SolverState
-replaySteps state [] =
-    return state
-
-replaySteps state (step:rest) = do
+replaySteps board (step:rest) = do
     putStrLn ""
     showStep step
 
-    case applyStep step state of
-        Nothing -> do
-            putStrLn "ERROR: el paso no pudo aplicarse."
-            replaySteps state rest
+    let (newBoard, selected) = applyStep board step
 
-        Just nextState -> do
-            let affected = positionsAffected (stepEffect step)
+    renderBoard newBoard selected
 
-            renderBoard (stateBoard nextState) affected
+    putStrLn ""
+    putStr "Presiona Enter para continuar..."
+    hFlush stdout
+    _ <- getLine
 
-            showCandidates nextState affected
+    replaySteps newBoard rest
 
-            putStrLn ""
-            putStr "Presiona Enter para continuar..."
-            hFlush stdout
-            _ <- getLine
+-- Traduce cada evento del solver a un cambio visual.
+applyStep :: Board -> SolveStep -> (Board, Maybe Position)
+applyStep board step =
+    case step of
+        CellSelected position candidates ->
+            (board, Just position)
 
-            replaySteps nextState rest
+        NumberTried (row, col) number ->
+            case applyMove board (Move row col number) of
+                Just newBoard -> (newBoard, Just (row, col))
+                Nothing       -> (board, Just (row, col))
 
+        DeadEnd (row, col) number ->
+            (board, Just (row, col))
 
--- Obtiene las posiciones afectadas por cada paso.
-positionsAffected :: StepEffect -> [Position]
-positionsAffected effect =
-    case effect of
-        Placement move ->
-            [(moveRow move, moveColumn move)]
+        Backtrack (row, col) number ->
+            (clearCell board row col Nothing, Just (row, col))
 
-        Elimination eliminations ->
-            map fst eliminations
+showStep :: SolveStep -> IO ()
+showStep step =
+    case step of
+        CellSelected (row, col) candidates -> do
+            putStrLn "[MRV] Seleccion de celda"
+            putStrLn $ "Celda: (" ++ show row ++ ", " ++ show col ++ ")"
+            putStrLn $ "Candidatos disponibles: " ++ show candidates
 
+        NumberTried (row, col) number -> do
+            putStrLn "[INTENTO] Probando un numero"
+            putStrLn $ "Numero: " ++ show number
+            putStrLn $ "Posicion: (" ++ show row ++ ", " ++ show col ++ ")"
 
--- Muestra la informacion de cada deduccion.
-showStep :: LogicStep -> IO ()
-showStep step = do
-    putStrLn $ "[TECNICA] " ++ show (stepTechnique step)
+        DeadEnd (row, col) number -> do
+            putStrLn "[DEAD END] La rama no conduce a una solucion"
+            putStrLn $ "Posicion: (" ++ show row ++ ", " ++ show col ++ ")"
+            putStrLn $ "Numero que produjo el fallo: " ++ show number
 
-    case stepRegion step of
-        Nothing ->
-            putStrLn "Region: no especificada"
+        Backtrack (row, col) number -> do
+            putStrLn "[BACKTRACK] Retrocediendo"
+            putStrLn $ "Se deshace el intento de colocar "
+                ++ show number ++ " en (" ++ show row ++ ", " ++ show col ++ ")"
 
-        Just region ->
-            putStrLn $ "Region: " ++ show region
+-- Actualiza una celda sin modificar el tablero original.
+clearCell :: Board -> Int -> Int -> Cell -> Board
+clearCell board row col value =
+    [ if r == row
+        then [ if c == col then value else cell
+             | (c, cell) <- zip [0..] currentRow
+             ]
+        else currentRow
+    | (r, currentRow) <- zip [0..] board
+    ]
 
-    case stepEffect step of
-        Placement move -> do
-            putStrLn "[COLOCACION]"
-            putStrLn $ "Numero: " ++ show (moveNumber move)
-            putStrLn $ "Posicion: "
-                ++ show (moveRow move, moveColumn move)
-
-        Elimination eliminations -> do
-            putStrLn "[ELIMINACION DE CANDIDATOS]"
-            mapM_ showElimination eliminations
-  where
-    showElimination (position, number) =
-        putStrLn
-            ("Se elimina " ++ show number
-                ++ " de " ++ show position)
-
-
--- Muestra los candidatos restantes de las casillas afectadas.
-showCandidates :: SolverState -> [Position] -> IO ()
-showCandidates state positions = do
-    case positions of
-        [] -> return ()
-        _ -> do
-            putStrLn ""
-            putStrLn "Candidatos despues de la deduccion:"
-
-            mapM_ showPosition positions
-  where
-    showPosition position =
-        case lookup position (stateCandidates state) of
-            Nothing ->
-                putStrLn
-                    (show position ++ ": casilla resuelta")
-
-            Just candidates ->
-                putStrLn
-                    (show position ++ ": " ++ show candidates)
-
-
--- Dibuja el tablero y resalta las posiciones afectadas.
-renderBoard :: Board -> [Position] -> IO ()
+-- Dibuja el tablero y resalta la celda seleccionada.
+renderBoard :: Board -> Maybe Position -> IO ()
 renderBoard board selected = do
     putStrLn "+-------+-------+-------+"
 
     mapM_ renderRow (zip [0..] board)
 
+    putStrLn "+-------+-------+-------+"
   where
     renderRow (rowIndex, row) = do
         let cells = concat
@@ -251,11 +188,10 @@ renderBoard board selected = do
 
     renderCell rowIndex col value =
         let content = maybe "." show value
-            isSelected = (rowIndex, col) `elem` selected
+            isSelected = selected == Just (rowIndex, col)
         in if isSelected
             then "{" ++ content ++ "}"
             else " " ++ content ++ " "
-
 
 isComplete :: Board -> Bool
 isComplete = all (all (/= Nothing))
@@ -275,3 +211,4 @@ preservesClues original solved =
 boardChecksum :: Board -> Int
 boardChecksum =
     sum . map (sum . map (maybe 0 id))
+
