@@ -4,7 +4,15 @@ module API.Services.GeneratorService
     , generateRandomSudoku
     ) where
 
-import Sudoku.Evaluation.Types (Difficulty)
+import Sudoku.Evaluation.Types
+    ( Difficulty
+    , EvaluationError
+    , evaluationDifficulty
+    )
+
+import Sudoku.Evaluation.Evaluator
+    ( evaluate
+    )
 
 import Sudoku.Generator.Intelligent.Types
     ( SearchConfig(..)
@@ -22,6 +30,7 @@ import System.Random (randomRIO)
 
 
 -- Configuracion del generador inteligente.
+
 defaultSearchConfig :: SearchConfig
 defaultSearchConfig =
     SearchConfig
@@ -34,20 +43,38 @@ defaultSearchConfig =
 
 
 -- Genera un Sudoku segun la dificultad solicitada.
+
 generateSudoku :: Difficulty -> IO GenerationResult
 generateSudoku difficulty =
     generateIntelligentSudoku difficulty defaultSearchConfig
 
 
--- Genera un Sudoku aleatorio y conserva su solucion unica.
--- Devuelve primero el tablero incompleto y despues su solucion.
-generateRandomSudoku :: IO (Maybe (Board, Board))
+-- Genera un Sudoku aleatorio, conserva su solucion
+-- unica y evalua su dificultad.
+
+generateRandomSudoku
+    :: IO (Maybe (Either EvaluationError (Board, Board, Maybe Difficulty)))
+
 generateRandomSudoku = do
+
     target <- randomRIO (30, 55)
 
     result <- Generator.generateSudokuWithSolution target
 
-    pure $
-        fmap
-            (\(solution, puzzle) -> (puzzle, solution))
-            result
+    case result of
+
+        Nothing ->
+            pure Nothing
+
+        Just (solution, puzzle) ->
+
+            pure $
+                Just $
+                    fmap
+                        (\evaluation ->
+                            ( puzzle
+                            , solution
+                            , evaluationDifficulty evaluation
+                            )
+                        )
+                        (evaluate puzzle)

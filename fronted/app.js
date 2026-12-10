@@ -1,4 +1,3 @@
-
 // ==========================================
 // CONFIGURACION
 // ==========================================
@@ -9,7 +8,6 @@ const RANDOM_ENDPOINT = `${API_BASE_URL}/generate/random`;
 const LOGICAL_SOLVER_ENDPOINT = `${API_BASE_URL}/solve/logically`;
 
 const AUTOPLAY_DELAY = 900;
-
 
 // ==========================================
 // ELEMENTOS DEL DOM
@@ -37,7 +35,6 @@ const solverResult = document.getElementById("solver-result");
 
 const numberButtons = document.querySelectorAll(".number-pad button");
 
-
 // ==========================================
 // ESTADO DEL JUEGO
 // ==========================================
@@ -58,458 +55,381 @@ let currentStepIndex = 0;
 
 let autoplayInterval = null;
 
-
 // ==========================================
 // 1. CREAR TABLERO
 // ==========================================
 
 function createBoard() {
+  boardElement.innerHTML = "";
 
-    boardElement.innerHTML = "";
+  for (let row = 0; row < 9; row++) {
+    for (let column = 0; column < 9; column++) {
+      const cell = document.createElement("button");
 
-    for (let row = 0; row < 9; row++) {
+      cell.type = "button";
+      cell.classList.add("cell");
 
-        for (let column = 0; column < 9; column++) {
+      cell.dataset.row = row;
+      cell.dataset.column = column;
 
-            const cell = document.createElement("button");
+      cell.setAttribute("aria-label", `Fila ${row + 1}, columna ${column + 1}`);
 
-            cell.type = "button";
-            cell.classList.add("cell");
+      cell.addEventListener("click", () => {
+        selectCell(row, column);
+      });
 
-            cell.dataset.row = row;
-            cell.dataset.column = column;
-
-            cell.setAttribute(
-                "aria-label",
-                `Fila ${row + 1}, columna ${column + 1}`
-            );
-
-            cell.addEventListener("click", () => {
-                selectCell(row, column);
-            });
-
-            boardElement.appendChild(cell);
-        }
+      boardElement.appendChild(cell);
     }
+  }
 }
-
 
 // ==========================================
 // 2. SELECCIONAR CELDA
 // ==========================================
 
 function selectCell(row, column) {
+  if (!currentBoard) {
+    return;
+  }
 
-    if (!currentBoard) {
-        return;
-    }
+  if (originalBoard[row][column] !== null) {
+    return;
+  }
 
-    if (originalBoard[row][column] !== null) {
-        return;
-    }
+  selectedCell = { row, column };
 
-    selectedCell = { row, column };
-
-    renderBoard();
+  renderBoard();
 }
-
 
 // ==========================================
 // 3. MOSTRAR TABLERO
 // ==========================================
 
 function renderBoard() {
+  if (!currentBoard) {
+    return;
+  }
 
-    if (!currentBoard) {
-        return;
-    }
+  const cells = boardElement.querySelectorAll(".cell");
 
-    const cells = boardElement.querySelectorAll(".cell");
+  cells.forEach((cell, index) => {
+    const row = Math.floor(index / 9);
+    const column = index % 9;
 
-    cells.forEach((cell, index) => {
+    const value = currentBoard[row][column];
 
-        const row = Math.floor(index / 9);
-        const column = index % 9;
+    const isOriginal = originalBoard[row][column] !== null;
 
-        const value = currentBoard[row][column];
+    cell.textContent = value ?? "";
 
-        const isOriginal =
-            originalBoard[row][column] !== null;
+    cell.classList.toggle("given", isOriginal);
 
-        cell.textContent = value ?? "";
+    cell.classList.toggle(
+      "user-entry",
+      !isOriginal && value !== null && !cell.classList.contains("solver-entry"),
+    );
 
-        cell.classList.toggle("given", isOriginal);
+    cell.classList.toggle(
+      "selected",
+      selectedCell?.row === row && selectedCell?.column === column,
+    );
 
-        cell.classList.toggle(
-            "user-entry",
-            !isOriginal &&
-            value !== null &&
-            !cell.classList.contains("solver-entry")
-        );
+    // Comprobar si el numero introducido coincide
+    // con la solucion unica del Sudoku.
 
-        cell.classList.toggle(
-            "selected",
-            selectedCell?.row === row &&
-            selectedCell?.column === column
-        );
+    const isIncorrect =
+      !isOriginal &&
+      value !== null &&
+      solutionBoard !== null &&
+      value !== solutionBoard[row][column];
 
-        // Comprobar si el numero introducido coincide
-        // con la solucion unica del Sudoku.
+    cell.classList.toggle("conflict", isIncorrect);
+  });
 
-        const isIncorrect =
-            !isOriginal &&
-            value !== null &&
-            solutionBoard !== null &&
-            value !== solutionBoard[row][column];
-
-        cell.classList.toggle("conflict", isIncorrect);
-    });
-
-    updateProgress();
+  updateProgress();
 }
-
 
 // ==========================================
 // 4. VALIDAR TABLERO
 // ==========================================
 
 function validateBoard(board) {
+  const valid =
+    Array.isArray(board) &&
+    board.length === 9 &&
+    board.every(
+      (row) =>
+        Array.isArray(row) &&
+        row.length === 9 &&
+        row.every(
+          (value) =>
+            value === null ||
+            (Number.isInteger(value) && value >= 1 && value <= 9),
+        ),
+    );
 
-    const valid =
-        Array.isArray(board) &&
-        board.length === 9 &&
-        board.every(row =>
-            Array.isArray(row) &&
-            row.length === 9 &&
-            row.every(value =>
-                value === null ||
-                (
-                    Number.isInteger(value) &&
-                    value >= 1 &&
-                    value <= 9
-                )
-            )
-        );
-
-    if (!valid) {
-        throw new Error("The API returned an invalid Sudoku board");
-    }
+  if (!valid) {
+    throw new Error("The API returned an invalid Sudoku board");
+  }
 }
-
 
 // ==========================================
 // 5. LEER RESPUESTA HTTP
 // ==========================================
 
 async function readResponse(response) {
+  const responseText = await response.text();
 
-    const responseText = await response.text();
+  let data;
 
-    let data;
+  try {
+    data = JSON.parse(responseText);
+  } catch {
+    throw new Error(responseText || "The server returned an invalid response");
+  }
 
-    try {
-        data = JSON.parse(responseText);
-    } catch {
-        throw new Error(
-            responseText || "The server returned an invalid response"
-        );
-    }
+  if (!response.ok) {
+    throw new Error(
+      data.error || data.message || `HTTP error: ${response.status}`,
+    );
+  }
 
-    if (!response.ok) {
-
-        throw new Error(
-            data.error ||
-            data.message ||
-            `HTTP error: ${response.status}`
-        );
-    }
-
-    return data;
+  return data;
 }
-
 
 // ==========================================
 // 6. GENERAR SUDOKU ALEATORIO
 // ==========================================
 
 async function generateSudoku() {
+  stopAutoplay();
 
-    stopAutoplay();
+  generateButton.disabled = true;
+  generateButton.textContent = "Generating...";
 
-    generateButton.disabled = true;
-    generateButton.textContent = "Generating...";
+  showMessage("Generating random Sudoku...", "info");
 
-    showMessage("Generating random Sudoku...", "info");
+  try {
+    const response = await fetch(RANDOM_ENDPOINT, {
+      method: "POST",
+    });
 
-    try {
+    const data = await readResponse(response);
 
-        const response = await fetch(RANDOM_ENDPOINT, {
-            method: "POST"
-        });
+    console.log("Random Sudoku response:", data);
 
-        const data = await readResponse(response);
+    validateBoard(data.board);
+    validateBoard(data.solution);
 
-        console.log("Random Sudoku response:", data);
+    // Guardar el tablero, su estado inicial
+    // y su solucion unica.
 
-        validateBoard(data.board);
-        validateBoard(data.solution);
+    originalBoard = data.board.map((row) => [...row]);
 
-        // Guardar el tablero, su estado inicial
-        // y su solucion unica.
+    currentBoard = data.board.map((row) => [...row]);
 
-        originalBoard = data.board.map(row => [...row]);
+    solutionBoard = data.solution.map((row) => [...row]);
 
-        currentBoard = data.board.map(row => [...row]);
+    closeResultModal();
 
-        solutionBoard = data.solution.map(row => [...row]);
+    selectedCell = null;
 
-        closeResultModal();
+    // Reiniciar el estado del solver.
 
-        selectedCell = null;
+    resetSolverState();
 
-        // Reiniciar el estado del solver.
+    // Actualizar interfaz.
 
-        resetSolverState();
+    const difficulty = data.difficulty ?? "Unclassified";
 
-        // Actualizar interfaz.
+    difficultyLabel.textContent = difficulty;
+    currentDifficulty.textContent = difficulty;
 
-        difficultyLabel.textContent = "Random";
-        currentDifficulty.textContent = "Random";
+    renderBoard();
 
-        renderBoard();
+    showMessage("Random Sudoku generated successfully!", "success");
+  } catch (error) {
+    console.error("Generation error:", error);
 
-        showMessage(
-            "Random Sudoku generated successfully!",
-            "success"
-        );
+    showMessage(`Error: ${error.message}`, "error");
+  } finally {
+    generateButton.disabled = false;
 
-    } catch (error) {
-
-        console.error("Generation error:", error);
-
-        showMessage(
-            `Error: ${error.message}`,
-            "error"
-        );
-
-    } finally {
-
-        generateButton.disabled = false;
-
-        generateButton.textContent =
-            "Generate random Sudoku →";
-    }
+    generateButton.textContent = "Generate random Sudoku →";
+  }
 }
-
 
 // ==========================================
 // 7. REINICIAR ESTADO DEL SOLVER
 // ==========================================
 
 function resetSolverState() {
+  stopAutoplay();
 
-    stopAutoplay();
+  logicalSteps = [];
+  currentStepIndex = 0;
 
-    logicalSteps = [];
-    currentStepIndex = 0;
+  nextStepButton.disabled = true;
+  autoplayButton.disabled = true;
+  stopButton.disabled = true;
 
-    nextStepButton.disabled = true;
-    autoplayButton.disabled = true;
-    stopButton.disabled = true;
+  solveButton.disabled = false;
 
-    solveButton.disabled = false;
+  stepCounter.textContent = "0 / 0";
 
-    stepCounter.textContent = "0 / 0";
+  totalStepsElement.textContent = "0";
 
-    totalStepsElement.textContent = "0";
+  solverResult.textContent = "—";
 
-    solverResult.textContent = "—";
-
-    stepCard.innerHTML = `
+  stepCard.innerHTML = `
         <p class="step-placeholder">
             Press "Solve logically" to see how
             the algorithm solves the Sudoku.
         </p>
     `;
 
-    // Eliminar las marcas visuales de pasos anteriores.
+  // Eliminar las marcas visuales de pasos anteriores.
 
-    boardElement
-        .querySelectorAll(".cell")
-        .forEach(cell => {
-            cell.classList.remove("solver-entry");
-        });
+  boardElement.querySelectorAll(".cell").forEach((cell) => {
+    cell.classList.remove("solver-entry");
+  });
 }
-
 
 // ==========================================
 // 8. SOLICITAR RESOLUCION LOGICA
 // ==========================================
 
 async function solveSudokuLogically() {
+  if (!originalBoard) {
+    showMessage("Generate a Sudoku first.", "error");
 
-    if (!originalBoard) {
+    return;
+  }
 
-        showMessage(
-            "Generate a Sudoku first.",
-            "error"
-        );
+  stopAutoplay();
 
-        return;
+  solveButton.disabled = true;
+
+  solveButton.textContent = "Analyzing Sudoku...";
+
+  showMessage("The logical solver is analyzing the board...", "info");
+
+  try {
+    const response = await fetch(LOGICAL_SOLVER_ENDPOINT, {
+      method: "POST",
+
+      headers: {
+        "Content-Type": "application/json",
+      },
+
+      body: JSON.stringify({
+        // Enviar el tablero original.
+
+        board: originalBoard.map((row) => [...row]),
+      }),
+    });
+
+    const data = await readResponse(response);
+
+    console.log("Logical solver response:", data);
+
+    validateBoard(data.finalBoard);
+
+    if (!Array.isArray(data.steps)) {
+      throw new Error("The solver returned an invalid steps list");
     }
 
-    stopAutoplay();
+    // Guardar los pasos devueltos por el backend.
 
-    solveButton.disabled = true;
+    logicalSteps = data.steps;
 
-    solveButton.textContent = "Analyzing Sudoku...";
+    currentStepIndex = 0;
 
-    showMessage(
-        "The logical solver is analyzing the board...",
-        "info"
-    );
+    // Volver al tablero original para reproducir los pasos.
 
-    try {
+    currentBoard = originalBoard.map((row) => [...row]);
 
-        const response = await fetch(LOGICAL_SOLVER_ENDPOINT, {
+    selectedCell = null;
 
-            method: "POST",
+    clearSolverHighlights();
 
-            headers: {
-                "Content-Type": "application/json"
-            },
+    renderBoard();
 
-            body: JSON.stringify({
+    // Información general.
 
-                // Enviar el tablero original.
+    totalStepsElement.textContent = logicalSteps.length;
 
-                board: originalBoard.map(row => [...row])
+    stepCounter.textContent = `0 / ${logicalSteps.length}`;
 
-            })
-        });
+    solverResult.textContent = data.outcome;
 
-        const data = await readResponse(response);
+    // Activar controles.
 
-        console.log("Logical solver response:", data);
+    nextStepButton.disabled = logicalSteps.length === 0;
+    autoplayButton.disabled = logicalSteps.length === 0;
 
-        validateBoard(data.finalBoard);
-
-        if (!Array.isArray(data.steps)) {
-            throw new Error("The solver returned an invalid steps list");
-        }
-
-        // Guardar los pasos devueltos por el backend.
-
-        logicalSteps = data.steps;
-
-        currentStepIndex = 0;
-
-        // Volver al tablero original para reproducir los pasos.
-
-        currentBoard = originalBoard.map(row => [...row]);
-
-        selectedCell = null;
-
-        clearSolverHighlights();
-
-        renderBoard();
-
-        // Información general.
-
-        totalStepsElement.textContent = logicalSteps.length;
-
-        stepCounter.textContent =
-            `0 / ${logicalSteps.length}`;
-
-        solverResult.textContent = data.outcome;
-
-        // Activar controles.
-
-        nextStepButton.disabled = logicalSteps.length === 0;
-        autoplayButton.disabled = logicalSteps.length === 0;
-
-        if (data.outcome === "solved") {
-
-            showMessage(
-                `The solver found a logical solution using ${logicalSteps.length} steps.`,
-                "success"
-            );
-
-        } else if (data.outcome === "stuck") {
-
-            showMessage(
-                "The solver got stuck. Some cells require techniques that are not implemented.",
-                "info"
-            );
-
-        } else {
-
-            showMessage(
-                "The solver detected a contradiction in the board.",
-                "error"
-            );
-        }
-
-        // Mostrar el primer paso sin aplicarlo todavía.
-
-        if (logicalSteps.length > 0) {
-
-            showStepPreview(logicalSteps[0], 1);
-
-        } else {
-
-            showFinalResult(data.outcome, data.remainingCells);
-        }
-
-    } catch (error) {
-
-        console.error("Logical solver error:", error);
-
-        showMessage(
-            `Error: ${error.message}`,
-            "error"
-        );
-
-    } finally {
-
-        solveButton.disabled = false;
-
-        solveButton.textContent = "Solve logically";
+    if (data.outcome === "solved") {
+      showMessage(
+        `The solver found a logical solution using ${logicalSteps.length} steps.`,
+        "success",
+      );
+    } else if (data.outcome === "stuck") {
+      showMessage(
+        "The solver got stuck. Some cells require techniques that are not implemented.",
+        "info",
+      );
+    } else {
+      showMessage("The solver detected a contradiction in the board.", "error");
     }
+
+    // Mostrar el primer paso sin aplicarlo todavía.
+
+    if (logicalSteps.length > 0) {
+      showStepPreview(logicalSteps[0], 1);
+    } else {
+      showFinalResult(data.outcome, data.remainingCells);
+    }
+  } catch (error) {
+    console.error("Logical solver error:", error);
+
+    showMessage(`Error: ${error.message}`, "error");
+  } finally {
+    solveButton.disabled = false;
+
+    solveButton.textContent = "Solve logically";
+  }
 }
-
 
 // ==========================================
 // 9. MOSTRAR INFORMACION DE UN PASO
 // ==========================================
 
 function showStepPreview(step, number) {
+  const technique = formatTechnique(step.technique);
 
-    const technique = formatTechnique(step.technique);
+  const region = formatRegion(step.region);
 
-    const region = formatRegion(step.region);
+  const effect = step.effect;
 
-    const effect = step.effect;
+  let description = "";
 
-    let description = "";
+  if (effect.type === "placement") {
+    description = `The solver places ${effect.value} in row ${effect.row + 1}, column ${effect.column + 1}.`;
+  } else if (effect.type === "elimination") {
+    const eliminations = effect.eliminations || [];
 
-    if (effect.type === "placement") {
+    description =
+      `The solver eliminates ${eliminations.length} candidate(s). ` +
+      eliminations
+        .map(
+          (item) =>
+            `${item.value} from row ${item.row + 1}, column ${item.column + 1}`,
+        )
+        .join("; ") +
+      ".";
+  }
 
-        description =
-            `The solver places ${effect.value} in row ${effect.row + 1}, column ${effect.column + 1}.`;
-
-    } else if (effect.type === "elimination") {
-
-        const eliminations = effect.eliminations || [];
-
-        description =
-            `The solver eliminates ${eliminations.length} candidate(s). ` +
-            eliminations.map(item =>
-                `${item.value} from row ${item.row + 1}, column ${item.column + 1}`
-            ).join("; ") + ".";
-    }
-
-    stepCard.innerHTML = `
+  stepCard.innerHTML = `
         <p class="step-number">
             STEP ${number}
         </p>
@@ -532,156 +452,126 @@ function showStepPreview(step, number) {
     `;
 }
 
-
 // ==========================================
 // 10. APLICAR UN PASO
 // ==========================================
 
 function applyLogicalStep(step) {
+  const effect = step.effect;
 
-    const effect = step.effect;
+  if (effect.type === "placement") {
+    const row = effect.row;
+    const column = effect.column;
 
-    if (effect.type === "placement") {
+    currentBoard[row][column] = effect.value;
 
-        const row = effect.row;
-        const column = effect.column;
+    // Marcar visualmente la celda modificada.
 
-        currentBoard[row][column] = effect.value;
+    const cellIndex = row * 9 + column;
 
-        // Marcar visualmente la celda modificada.
+    const cell = boardElement.children[cellIndex];
 
-        const cellIndex = row * 9 + column;
+    cell.classList.add("solver-entry");
 
-        const cell = boardElement.children[cellIndex];
+    cell.classList.remove("user-entry");
+  }
 
-        cell.classList.add("solver-entry");
+  // Las eliminaciones no cambian el tablero visible,
+  // porque todavía no mostramos candidatos en las celdas.
 
-        cell.classList.remove("user-entry");
-
-    }
-
-    // Las eliminaciones no cambian el tablero visible,
-    // porque todavía no mostramos candidatos en las celdas.
-
-    renderBoard();
+  renderBoard();
 }
-
 
 // ==========================================
 // 11. AVANZAR AL SIGUIENTE PASO
 // ==========================================
 
 function nextLogicalStep() {
+  if (currentStepIndex >= logicalSteps.length) {
+    finishPlayback();
+    return;
+  }
 
-    if (currentStepIndex >= logicalSteps.length) {
-        finishPlayback();
-        return;
-    }
+  const step = logicalSteps[currentStepIndex];
 
-    const step = logicalSteps[currentStepIndex];
+  // Aplicar el paso al tablero.
 
-    // Aplicar el paso al tablero.
+  applyLogicalStep(step);
 
-    applyLogicalStep(step);
+  // Actualizar la explicación.
 
-    // Actualizar la explicación.
+  showStepPreview(step, currentStepIndex + 1);
 
-    showStepPreview(
-        step,
-        currentStepIndex + 1
-    );
+  currentStepIndex++;
 
-    currentStepIndex++;
+  stepCounter.textContent = `${currentStepIndex} / ${logicalSteps.length}`;
 
-    stepCounter.textContent =
-        `${currentStepIndex} / ${logicalSteps.length}`;
+  // Comprobar si hemos terminado.
 
-    // Comprobar si hemos terminado.
-
-    if (currentStepIndex >= logicalSteps.length) {
-
-        finishPlayback();
-
-    } else {
-
-        nextStepButton.disabled = false;
-    }
+  if (currentStepIndex >= logicalSteps.length) {
+    finishPlayback();
+  } else {
+    nextStepButton.disabled = false;
+  }
 }
-
 
 // ==========================================
 // 12. REPRODUCCION AUTOMATICA
 // ==========================================
 
 function startAutoplay() {
+  if (logicalSteps.length === 0 || currentStepIndex >= logicalSteps.length) {
+    return;
+  }
 
-    if (
-        logicalSteps.length === 0 ||
-        currentStepIndex >= logicalSteps.length
-    ) {
-        return;
+  autoplayButton.disabled = true;
+  nextStepButton.disabled = true;
+  stopButton.disabled = false;
+
+  showMessage("Playing logical solving steps...", "info");
+
+  autoplayInterval = setInterval(() => {
+    nextLogicalStep();
+
+    if (currentStepIndex >= logicalSteps.length) {
+      stopAutoplay();
     }
-
-    autoplayButton.disabled = true;
-    nextStepButton.disabled = true;
-    stopButton.disabled = false;
-
-    showMessage(
-        "Playing logical solving steps...",
-        "info"
-    );
-
-    autoplayInterval = setInterval(() => {
-
-        nextLogicalStep();
-
-        if (currentStepIndex >= logicalSteps.length) {
-            stopAutoplay();
-        }
-
-    }, AUTOPLAY_DELAY);
+  }, AUTOPLAY_DELAY);
 }
-
 
 // ==========================================
 // 13. DETENER REPRODUCCION
 // ==========================================
 
 function stopAutoplay() {
+  if (autoplayInterval !== null) {
+    clearInterval(autoplayInterval);
 
-    if (autoplayInterval !== null) {
+    autoplayInterval = null;
+  }
 
-        clearInterval(autoplayInterval);
+  stopButton.disabled = true;
 
-        autoplayInterval = null;
-    }
-
-    stopButton.disabled = true;
-
-    if (currentStepIndex < logicalSteps.length) {
-
-        autoplayButton.disabled = false;
-        nextStepButton.disabled = false;
-    }
+  if (currentStepIndex < logicalSteps.length) {
+    autoplayButton.disabled = false;
+    nextStepButton.disabled = false;
+  }
 }
-
 
 // ==========================================
 // 14. FINALIZAR REPRODUCCION
 // ==========================================
 
 function finishPlayback() {
+  stopAutoplay();
 
-    stopAutoplay();
+  nextStepButton.disabled = true;
+  autoplayButton.disabled = true;
 
-    nextStepButton.disabled = true;
-    autoplayButton.disabled = true;
+  const result = solverResult.textContent;
 
-    const result = solverResult.textContent;
-
-    if (result === "solved") {
-
-        stepCard.innerHTML = `
+  if (result === "solved") {
+    stepCard.innerHTML = `
             <p class="step-number solver-complete">
                 SOLUTION COMPLETED
             </p>
@@ -696,60 +586,45 @@ function finishPlayback() {
             </p>
         `;
 
-        showMessage(
-            "Sudoku solved successfully!",
-            "success"
-        );
-
-    } else if (result === "stuck") {
-
-        showFinalResult("stuck", null);
-
-    } else {
-
-        showFinalResult("contradiction", null);
-    }
+    showMessage("Sudoku solved successfully!", "success");
+  } else if (result === "stuck") {
+    showFinalResult("stuck", null);
+  } else {
+    showFinalResult("contradiction", null);
+  }
 }
-
 
 // ==========================================
 // 15. MOSTRAR RESULTADO FINAL
 // ==========================================
 
 function showFinalResult(outcome, remainingCells) {
+  let title;
+  let description;
+  let resultClass;
 
-    let title;
-    let description;
-    let resultClass;
+  if (outcome === "solved") {
+    title = "Sudoku solved!";
+    description = "The board was completely solved.";
+    resultClass = "solver-complete";
+  } else if (outcome === "stuck") {
+    title = "Solver got stuck";
+    description =
+      "The implemented logical techniques were not enough to complete this Sudoku.";
 
-    if (outcome === "solved") {
-
-        title = "Sudoku solved!";
-        description = "The board was completely solved.";
-        resultClass = "solver-complete";
-
-    } else if (outcome === "stuck") {
-
-        title = "Solver got stuck";
-        description =
-            "The implemented logical techniques were not enough to complete this Sudoku.";
-
-        if (remainingCells !== null) {
-            description += ` Remaining cells: ${remainingCells}.`;
-        }
-
-        resultClass = "solver-stuck";
-
-    } else {
-
-        title = "Contradiction detected";
-        description =
-            "The solver found an inconsistency in the board.";
-
-        resultClass = "solver-stuck";
+    if (remainingCells !== null) {
+      description += ` Remaining cells: ${remainingCells}.`;
     }
 
-    stepCard.innerHTML = `
+    resultClass = "solver-stuck";
+  } else {
+    title = "Contradiction detected";
+    description = "The solver found an inconsistency in the board.";
+
+    resultClass = "solver-stuck";
+  }
+
+  stepCard.innerHTML = `
         <p class="step-number ${resultClass}">
             SOLVER RESULT
         </p>
@@ -764,178 +639,157 @@ function showFinalResult(outcome, remainingCells) {
     `;
 }
 
-
 // ==========================================
 // 16. FORMATEAR TECNICAS
 // ==========================================
 
 function formatTechnique(technique) {
+  const names = {
+    NakedSingle: "Naked Single",
 
-    const names = {
+    HiddenSingle: "Hidden Single",
 
-        NakedSingle: "Naked Single",
+    LockedCandidates: "Locked Candidates",
 
-        HiddenSingle: "Hidden Single",
+    NakedPair: "Naked Pair",
+  };
 
-        LockedCandidates: "Locked Candidates",
-
-        NakedPair: "Naked Pair"
-
-    };
-
-    return names[technique] || technique;
+  return names[technique] || technique;
 }
-
 
 // ==========================================
 // 17. FORMATEAR REGIONES
 // ==========================================
 
 function formatRegion(region) {
+  if (!region) {
+    return "No specific region";
+  }
 
-    if (!region) {
-        return "No specific region";
-    }
+  const index = region.index + 1;
 
-    const index = region.index + 1;
+  switch (region.type) {
+    case "row":
+      return `Row ${index}`;
 
-    switch (region.type) {
+    case "column":
+      return `Column ${index}`;
 
-        case "row":
-            return `Row ${index}`;
+    case "block":
+      return `Block ${index}`;
 
-        case "column":
-            return `Column ${index}`;
-
-        case "block":
-            return `Block ${index}`;
-
-        default:
-            return "Unknown region";
-    }
+    default:
+      return "Unknown region";
+  }
 }
-
 
 // ==========================================
 // 18. LIMPIAR MARCAS DEL SOLVER
 // ==========================================
 
 function clearSolverHighlights() {
+  boardElement.querySelectorAll(".cell").forEach((cell) => {
+    cell.classList.remove("solver-entry");
 
-    boardElement
-        .querySelectorAll(".cell")
-        .forEach(cell => {
-
-            cell.classList.remove("solver-entry");
-
-            cell.classList.remove("user-entry");
-
-        });
+    cell.classList.remove("user-entry");
+  });
 }
-
 
 // ==========================================
 // 19. INTRODUCIR NUMEROS MANUALMENTE
 // ==========================================
 
 function enterNumber(number) {
+  if (!currentBoard || !selectedCell) {
+    return;
+  }
 
-    if (!currentBoard || !selectedCell) {
-        return;
-    }
+  // Si se modifica el tablero, invalidamos
+  // la demostración anterior.
 
-    // Si se modifica el tablero, invalidamos
-    // la demostración anterior.
+  resetSolverState();
 
-    resetSolverState();
+  const { row, column } = selectedCell;
 
-    const { row, column } = selectedCell;
+  if (originalBoard[row][column] !== null) {
+    return;
+  }
 
-    if (originalBoard[row][column] !== null) {
-        return;
-    }
+  closeResultModal();
 
-    closeResultModal();
+  currentBoard[row][column] = number;
 
-    currentBoard[row][column] = number;
-
-    renderBoard();
-    validatePlayerProgress();
+  renderBoard();
+  validatePlayerProgress();
 }
-
 
 // ==========================================
 // 20. BORRAR NUMERO
 // ==========================================
 
 function eraseNumber() {
+  if (!currentBoard || !selectedCell) {
+    return;
+  }
 
-    if (!currentBoard || !selectedCell) {
-        return;
-    }
+  resetSolverState();
 
-    resetSolverState();
+  const { row, column } = selectedCell;
 
-    const { row, column } = selectedCell;
+  if (originalBoard[row][column] !== null) {
+    return;
+  }
 
-    if (originalBoard[row][column] !== null) {
-        return;
-    }
+  currentBoard[row][column] = null;
 
-    currentBoard[row][column] = null;
-
-    closeResultModal();
-    renderBoard();
-    validatePlayerProgress();
+  closeResultModal();
+  renderBoard();
+  validatePlayerProgress();
 }
-
 
 // ==========================================
 // 21. VALIDAR PROGRESO DEL JUGADOR
 // ==========================================
 
 function validatePlayerProgress() {
+  if (!currentBoard || !solutionBoard) {
+    return;
+  }
 
-    if (!currentBoard || !solutionBoard) {
-        return;
-    }
+  const isComplete = currentBoard.every((row) =>
+    row.every((value) => value !== null),
+  );
 
-    const isComplete = currentBoard.every(row =>
-        row.every(value => value !== null)
-    );
+  if (!isComplete) {
+    closeResultModal();
+    return;
+  }
 
-    if (!isComplete) {
-        closeResultModal();
-        return;
-    }
+  const isSolved = currentBoard.every((row, rowIndex) =>
+    row.every(
+      (value, columnIndex) => value === solutionBoard[rowIndex][columnIndex],
+    ),
+  );
 
-    const isSolved = currentBoard.every((row, rowIndex) =>
-        row.every((value, columnIndex) =>
-            value === solutionBoard[rowIndex][columnIndex]
-        )
-    );
-
-    showResultModal(isSolved);
+  showResultModal(isSolved);
 }
-
 
 // ==========================================
 // 22. MODAL DE RESULTADO
 // ==========================================
 
 function showResultModal(isSolved) {
+  if (resultModalOpen) {
+    return;
+  }
 
-    if (resultModalOpen) {
-        return;
-    }
+  closeResultModal();
 
-    closeResultModal();
+  const overlay = document.createElement("div");
+  overlay.id = "result-overlay";
+  overlay.className = "result-overlay";
 
-    const overlay = document.createElement("div");
-    overlay.id = "result-overlay";
-    overlay.className = "result-overlay";
-
-    overlay.innerHTML = `
+  overlay.innerHTML = `
         <section class="result-modal" role="dialog" aria-modal="true"
                  aria-labelledby="result-modal-title">
             <div class="result-icon ${isSolved ? "success" : "error"}">
@@ -948,9 +802,9 @@ function showResultModal(isSolved) {
 
             <p>
                 ${
-                    isSolved
-                        ? "You solved the Sudoku correctly. Excellent work!"
-                        : "The board is complete, but some numbers are incorrect. Check the red cells."
+                  isSolved
+                    ? "You solved the Sudoku correctly. Excellent work!"
+                    : "The board is complete, but some numbers are incorrect. Check the red cells."
                 }
             </p>
 
@@ -960,191 +814,140 @@ function showResultModal(isSolved) {
         </section>
     `;
 
-    document.body.appendChild(overlay);
-    resultModalOpen = true;
+  document.body.appendChild(overlay);
+  resultModalOpen = true;
 
-    document
-        .getElementById("close-result-button")
-        .addEventListener("click", closeResultModal);
+  document
+    .getElementById("close-result-button")
+    .addEventListener("click", closeResultModal);
 
-    showMessage(
-        isSolved
-            ? "Sudoku solved correctly!"
-            : "The Sudoku is complete, but it contains incorrect numbers.",
-        isSolved ? "success" : "error"
-    );
+  showMessage(
+    isSolved
+      ? "Sudoku solved correctly!"
+      : "The Sudoku is complete, but it contains incorrect numbers.",
+    isSolved ? "success" : "error",
+  );
 }
-
 
 function closeResultModal() {
-
-    document.getElementById("result-overlay")?.remove();
-    resultModalOpen = false;
+  document.getElementById("result-overlay")?.remove();
+  resultModalOpen = false;
 }
-
 
 // ==========================================
 // 23. ACTUALIZAR PROGRESO
 // ==========================================
 
 function updateProgress() {
+  if (!currentBoard || !originalBoard) {
+    progressElement.textContent = "0%";
 
-    if (!currentBoard || !originalBoard) {
+    return;
+  }
 
-        progressElement.textContent = "0%";
+  let editableCells = 0;
+  let completedCells = 0;
 
-        return;
-    }
+  for (let row = 0; row < 9; row++) {
+    for (let column = 0; column < 9; column++) {
+      if (originalBoard[row][column] === null) {
+        editableCells++;
 
-    let editableCells = 0;
-    let completedCells = 0;
-
-    for (let row = 0; row < 9; row++) {
-
-        for (let column = 0; column < 9; column++) {
-
-            if (originalBoard[row][column] === null) {
-
-                editableCells++;
-
-                if (currentBoard[row][column] !== null) {
-                    completedCells++;
-                }
-            }
+        if (currentBoard[row][column] !== null) {
+          completedCells++;
         }
+      }
     }
+  }
 
-    const percentage = editableCells === 0
-        ? 100
-        : Math.round(
-            (completedCells / editableCells) * 100
-        );
+  const percentage =
+    editableCells === 0
+      ? 100
+      : Math.round((completedCells / editableCells) * 100);
 
-    progressElement.textContent = `${percentage}%`;
+  progressElement.textContent = `${percentage}%`;
 }
-
 
 // ==========================================
 // 24. REINICIAR TABLERO
 // ==========================================
 
 function resetBoard() {
+  if (!originalBoard) {
+    return;
+  }
 
-    if (!originalBoard) {
-        return;
-    }
+  resetSolverState();
 
-    resetSolverState();
+  currentBoard = originalBoard.map((row) => [...row]);
 
-    currentBoard = originalBoard.map(row => [...row]);
+  selectedCell = null;
 
-    selectedCell = null;
+  closeResultModal();
+  renderBoard();
 
-    closeResultModal();
-    renderBoard();
-
-    showMessage(
-        "Board reset successfully.",
-        "info"
-    );
+  showMessage("Board reset successfully.", "info");
 }
-
 
 // ==========================================
 // 25. MENSAJES
 // ==========================================
 
 function showMessage(message, type) {
+  messageElement.textContent = message;
 
-    messageElement.textContent = message;
-
-    messageElement.className =
-        `game-message ${type}`;
+  messageElement.className = `game-message ${type}`;
 }
-
 
 // ==========================================
 // 26. EVENTOS
 // ==========================================
 
-generateButton.addEventListener(
-    "click",
-    generateSudoku
-);
+generateButton.addEventListener("click", generateSudoku);
 
-solveButton.addEventListener(
-    "click",
-    solveSudokuLogically
-);
+solveButton.addEventListener("click", solveSudokuLogically);
 
-nextStepButton.addEventListener(
-    "click",
-    nextLogicalStep
-);
+nextStepButton.addEventListener("click", nextLogicalStep);
 
-autoplayButton.addEventListener(
-    "click",
-    startAutoplay
-);
+autoplayButton.addEventListener("click", startAutoplay);
 
-stopButton.addEventListener(
-    "click",
-    stopAutoplay
-);
+stopButton.addEventListener("click", stopAutoplay);
 
-resetButton.addEventListener(
-    "click",
-    resetBoard
-);
-
+resetButton.addEventListener("click", resetBoard);
 
 // Teclado numerico.
 
-numberButtons.forEach(button => {
-
-    button.addEventListener("click", () => {
-
-        if (button.classList.contains("erase-button")) {
-
-            eraseNumber();
-
-        } else {
-
-            enterNumber(Number(button.textContent));
-
-        }
-    });
+numberButtons.forEach((button) => {
+  button.addEventListener("click", () => {
+    if (button.classList.contains("erase-button")) {
+      eraseNumber();
+    } else {
+      enterNumber(Number(button.textContent));
+    }
+  });
 });
-
 
 // Entrada mediante teclado.
 
-document.addEventListener("keydown", event => {
+document.addEventListener("keydown", (event) => {
+  const activeElement = document.activeElement;
 
-    const activeElement = document.activeElement;
+  if (
+    activeElement.tagName === "INPUT" ||
+    activeElement.tagName === "SELECT" ||
+    activeElement.tagName === "TEXTAREA"
+  ) {
+    return;
+  }
 
-    if (
-        activeElement.tagName === "INPUT" ||
-        activeElement.tagName === "SELECT" ||
-        activeElement.tagName === "TEXTAREA"
-    ) {
-        return;
-    }
+  if (event.key >= "1" && event.key <= "9") {
+    enterNumber(Number(event.key));
+  }
 
-    if (event.key >= "1" && event.key <= "9") {
-
-        enterNumber(Number(event.key));
-    }
-
-    if (
-        event.key === "Backspace" ||
-        event.key === "Delete"
-    ) {
-
-        eraseNumber();
-    }
+  if (event.key === "Backspace" || event.key === "Delete") {
+    eraseNumber();
+  }
 });
-
 
 // ==========================================
 // 27. INICIALIZACION

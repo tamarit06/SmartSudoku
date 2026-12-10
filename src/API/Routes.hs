@@ -49,6 +49,7 @@ import Sudoku.Evaluation.Types
 
 import Sudoku.Logic.Types
     ( SolverState(..) )
+import qualified Data.Text as T
 
 apiRoutes :: ScottyM ()
 apiRoutes = do
@@ -86,24 +87,50 @@ apiRoutes = do
                     ]
 
 
-    -- Generacion aleatoria
+    -- Generacion aleatoria con evaluacion de dificultad.
 
-  
+   
+    -- Generacion aleatoria con evaluacion de dificultad.
+
     post "/api/sudoku/generate/random" $ do
+
         result <- liftIO generateRandomSudoku
 
         case result of
-            Just (board, solution) ->
+
+            Just (Right (board, solution, difficulty)) ->
+
                 json $ object
                     [ "board" .= board
                     , "solution" .= solution
+                    , "difficulty" .=
+                        maybe
+                            ("Unclassified" :: Text)
+                            (T.pack . show)
+                            difficulty
+                    ]
+
+            Just (Left evaluationError) -> do
+
+                status status500
+
+                json $ object
+                    [ "error" .=
+                        ( "Generated Sudoku could not be evaluated: "
+                            <> T.pack (show evaluationError)
+                        )
                     ]
 
             Nothing -> do
+
                 status status500
+
                 json $ object
-                    [ "error" .= ("Could not generate Sudoku" :: Text)
+                    [ "error" .=
+                        ("Could not generate Sudoku" :: Text)
                     ]
+
+
 
 
     -- Resolucion mediante tecnicas logicas.
