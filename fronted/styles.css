@@ -1,0 +1,623 @@
+:root {
+    --background: #10131c;
+    --surface: #191e2b;
+    --surface-light: #222a3a;
+    --border: #30394c;
+
+    --primary: #a78bfa;
+    --primary-hover: #9270ef;
+
+    --text: #f1f3f9;
+    --text-secondary: #929bb0;
+
+    --success: #6ee7a0;
+    --error: #f28b8b;
+    --warning: #facc75;
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    min-height: 100vh;
+    background: var(--background);
+    color: var(--text);
+    font-family: Inter, system-ui, sans-serif;
+}
+
+/* HEADER */
+
+.header {
+    height: 76px;
+    padding: 0 8%;
+
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+
+    border-bottom: 1px solid var(--border);
+}
+
+.logo {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.logo-icon {
+    color: var(--primary);
+    font-size: 30px;
+}
+
+.logo h1 {
+    font-size: 22px;
+    font-weight: 700;
+}
+
+.logo h1 span {
+    color: var(--primary);
+}
+
+.header-label {
+    color: var(--text-secondary);
+    font-size: 13px;
+}
+
+/* MAIN */
+
+.container {
+    width: min(1100px, 90%);
+    margin: 65px auto;
+}
+
+.intro {
+    margin-bottom: 35px;
+}
+
+.eyebrow,
+.section-label {
+    color: var(--primary);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 2px;
+}
+
+.intro h2 {
+    font-size: 36px;
+    margin: 12px 0;
+}
+
+.intro p:last-child {
+    color: var(--text-secondary);
+    font-size: 14px;
+}
+
+/* GAME LAYOUT */
+
+.game-layout {
+    display: grid;
+    grid-template-columns: 1fr 290px;
+    gap: 24px;
+    align-items: start;
+}
+
+.game-panel,
+.settings-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 26px;
+}
+
+.game-header,
+.solver-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+    margin-bottom: 25px;
+}
+
+.game-header h3,
+.settings-header h3,
+.solver-header h3 {
+    margin-top: 8px;
+    font-size: 20px;
+}
+
+.difficulty-badge {
+    background: #302747;
+    color: var(--primary);
+    padding: 8px 12px;
+    border-radius: 20px;
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+/* MESSAGES */
+
+.game-message {
+    min-height: 20px;
+    margin-top: 10px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    line-height: 1.5;
+}
+
+.game-message.success {
+    color: var(--success);
+}
+
+.game-message.error {
+    color: var(--error);
+}
+
+.game-message.info {
+    color: var(--primary);
+}
+
+/* SUDOKU BOARD */
+
+.sudoku-board {
+    width: min(100%, 486px);
+    aspect-ratio: 1;
+    margin: 0 auto;
+
+    display: grid;
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+    grid-template-rows: repeat(9, minmax(0, 1fr));
+
+    border: 2px solid var(--primary);
+    overflow: hidden;
+}
+
+.cell {
+    min-width: 0;
+    min-height: 0;
+
+    display: flex;
+    justify-content: center;
+    align-items: center;
+
+    border: none;
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+
+    background: var(--surface);
+    color: var(--primary);
+
+    font-size: clamp(13px, 2.5vw, 21px);
+    font-weight: 600;
+
+    cursor: pointer;
+}
+
+.cell:nth-child(3n) {
+    border-right: 2px solid var(--primary);
+}
+
+.cell:nth-child(n+19):nth-child(-n+27),
+.cell:nth-child(n+46):nth-child(-n+54) {
+    border-bottom: 2px solid var(--primary);
+}
+
+.cell.given {
+    color: var(--text);
+    font-weight: 700;
+    cursor: default;
+}
+
+.cell.user-entry {
+    color: var(--primary);
+}
+
+.cell.selected {
+    background: #393052;
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
+}
+
+/* CELDA MODIFICADA POR EL SOLVER */
+
+.cell.solver-entry {
+    color: var(--success);
+    background: #1c302b;
+    animation: cellAppear 0.3s ease;
+}
+
+@keyframes cellAppear {
+    from {
+        background: #405c50;
+        transform: scale(0.9);
+    }
+
+    to {
+        background: #1c302b;
+        transform: scale(1);
+    }
+}
+
+/* NUMBER PAD */
+
+.number-pad {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 25px;
+}
+
+.number-pad button {
+    width: 40px;
+    height: 40px;
+
+    border: 1px solid var(--border);
+    border-radius: 8px;
+
+    background: var(--surface-light);
+    color: var(--text);
+
+    font-size: 15px;
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+.number-pad button:hover {
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+.number-pad .erase-button {
+    color: var(--error);
+}
+
+/* SETTINGS */
+
+.settings-header {
+    margin-bottom: 20px;
+}
+
+.generate-button {
+    width: 100%;
+    padding: 14px;
+    margin-top: 18px;
+
+    background: var(--primary);
+    color: #171321;
+
+    border: none;
+    border-radius: 8px;
+
+    font-size: 14px;
+    font-weight: 700;
+
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+.generate-button:hover {
+    background: var(--primary-hover);
+}
+
+.generate-button:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+.secondary-button {
+    width: 100%;
+    padding: 12px;
+    margin-top: 10px;
+
+    border: 1px solid var(--border);
+    border-radius: 8px;
+
+    background: transparent;
+    color: var(--text);
+
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+.secondary-button:hover:not(:disabled) {
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+.secondary-button:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
+.stop-button {
+    color: var(--error);
+}
+
+.divider {
+    height: 1px;
+    background: var(--border);
+    margin: 28px 0;
+}
+
+/* GAME INFORMATION */
+
+.game-info .section-label {
+    margin-bottom: 20px;
+}
+
+.info-item {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 18px;
+    font-size: 13px;
+}
+
+.info-item span {
+    color: var(--text-secondary);
+}
+
+.info-item strong {
+    text-align: right;
+}
+
+/* SOLVER */
+
+.solver-section {
+    margin-top: 10px;
+}
+
+.solver-header {
+    margin-bottom: 15px;
+}
+
+.step-counter {
+    padding: 7px 12px;
+    border-radius: 20px;
+    background: var(--surface-light);
+    color: var(--primary);
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.solver-controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.solver-controls .generate-button {
+    grid-column: 1 / -1;
+    margin-top: 0;
+}
+
+.solver-controls .secondary-button {
+    margin-top: 0;
+}
+
+/* STEP CARD */
+
+.step-card {
+    margin-top: 20px;
+    padding: 20px;
+
+    background: var(--surface-light);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+
+    min-height: 145px;
+}
+
+.step-placeholder {
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 1.7;
+}
+
+.step-number {
+    color: var(--primary);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
+}
+
+.step-title {
+    margin-top: 10px;
+    font-size: 17px;
+}
+
+.step-description {
+    margin-top: 10px;
+    color: var(--text-secondary);
+    font-size: 13px;
+    line-height: 1.7;
+}
+
+.step-technique {
+    display: inline-block;
+    margin-top: 14px;
+    padding: 6px 10px;
+
+    background: #302747;
+    color: var(--primary);
+
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.step-region {
+    margin-top: 10px;
+    color: var(--text-secondary);
+    font-size: 12px;
+}
+
+.solver-complete {
+    color: var(--success);
+}
+
+.solver-stuck {
+    color: var(--warning);
+}
+
+/* FOOTER */
+
+footer {
+    margin-top: 45px;
+    text-align: center;
+    color: var(--text-secondary);
+    font-size: 12px;
+}
+
+/* RESPONSIVE */
+
+@media (max-width: 800px) {
+    .game-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .settings-panel {
+        order: -1;
+    }
+
+    .header {
+        padding: 0 5%;
+    }
+
+    .header-label {
+        display: none;
+    }
+
+    .intro h2 {
+        font-size: 29px;
+    }
+}
+
+@media (max-width: 480px) {
+    .container {
+        margin: 35px auto;
+    }
+
+    .game-panel,
+    .settings-panel {
+        padding: 16px;
+    }
+
+    .number-pad {
+        gap: 5px;
+    }
+
+    .number-pad button {
+        width: 34px;
+        height: 36px;
+    }
+
+    .game-header {
+        align-items: flex-start;
+    }
+
+    .solver-controls {
+        grid-template-columns: 1fr;
+    }
+
+    .solver-controls .generate-button {
+        grid-column: auto;
+    }
+}
+
+
+/* Casillas con numeros incorrectos */
+.cell.conflict {
+    background-color: rgba(239, 68, 68, 0.20);
+    color: #f87171;
+    border: 1px solid #ef4444;
+    box-shadow: inset 0 0 0 1px #ef4444;
+}
+
+/* Fondo del modal */
+.result-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+    background: rgba(0, 0, 0, 0.75);
+    backdrop-filter: blur(6px);
+}
+
+/* Modal */
+.result-modal {
+    width: 100%;
+    max-width: 420px;
+    padding: 35px 28px;
+    text-align: center;
+    background: #211c35;
+    border: 1px solid #494064;
+    border-radius: 18px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
+    animation: modalAppear 0.25s ease;
+}
+
+.result-icon {
+    width: 65px;
+    height: 65px;
+    margin: 0 auto 20px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    border-radius: 50%;
+    font-size: 36px;
+    font-weight: bold;
+}
+
+.result-icon.success {
+    color: #4ade80;
+    background: rgba(74, 222, 128, 0.15);
+}
+
+.result-icon.error {
+    color: #f87171;
+    background: rgba(248, 113, 113, 0.15);
+}
+
+.result-modal h2 {
+    margin-bottom: 12px;
+    color: #fff;
+}
+
+.result-modal p {
+    margin-bottom: 25px;
+    color: #c4bfd4;
+    line-height: 1.6;
+}
+
+.result-modal button {
+    padding: 12px 28px;
+    color: white;
+    background: #8064d8;
+    border: none;
+    border-radius: 9px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.result-modal button:hover {
+    background: #9479ec;
+}
+
+@keyframes modalAppear {
+    from {
+        opacity: 0;
+        transform: translateY(15px) scale(0.96);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}

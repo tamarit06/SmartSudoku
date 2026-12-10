@@ -89,5 +89,4 @@ generateSudokuWithSolution target
         ]
 
 
--- | Reexporta la funcion original de eliminacion.
--- Se mantiene disponible desde Sudoku.Generator.
+
