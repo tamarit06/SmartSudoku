@@ -4,6 +4,9 @@ SmartSudoku es una aplicación web para generar, validar, evaluar y resolver sud
 
 Su objetivo es ofrecer una herramienta que no solo resuelva un tablero, sino que también pueda explicar el proceso lógico utilizado, comprobar la validez de las soluciones y estimar la dificultad de un sudoku según las técnicas necesarias para resolverlo.
 
+
+![Interfaz principal de SmartSudoku](Docs/img/VistaPrincipal.png)
+
 ## Funcionalidades principales
 
 - Generación de sudokus aleatorios.
