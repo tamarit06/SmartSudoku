@@ -15,7 +15,8 @@ import Web.Scotty
     )
 
 import Network.HTTP.Types.Status
-    ( status422
+    ( status500
+    ,status422
     )
 
 import Control.Monad.IO.Class (liftIO)
@@ -87,21 +88,23 @@ apiRoutes = do
 
     -- Generacion aleatoria
 
+  
     post "/api/sudoku/generate/random" $ do
-
         result <- liftIO generateRandomSudoku
 
         case result of
-
-            Just board ->
-                json $ RandomSudokuResponse board
+            Just (board, solution) ->
+                json $ object
+                    [ "board" .= board
+                    , "solution" .= solution
+                    ]
 
             Nothing -> do
-                status status422
+                status status500
                 json $ object
-                    [ "error" .=
-                        ("Random Sudoku generation failed" :: Text)
+                    [ "error" .= ("Could not generate Sudoku" :: Text)
                     ]
+
 
     -- Resolucion mediante tecnicas logicas.
 

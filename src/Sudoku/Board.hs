@@ -200,3 +200,10 @@ isValidMove board move =
             case getBlockIndex row col of
                 Just index -> index
                 Nothing -> -1
+isCompleteBoard :: Board -> Bool
+isCompleteBoard board =
+    all (all (/= Nothing)) board
+
+isSolvedBoard :: Board -> Bool
+isSolvedBoard board =
+    isCompleteBoard board && isValidBoard board

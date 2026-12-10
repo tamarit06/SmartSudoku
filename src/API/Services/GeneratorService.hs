@@ -14,9 +14,9 @@ import Sudoku.Generator.Intelligent.Types
 import Sudoku.Generator.Intelligent.Intelligent
     ( generateIntelligentSudoku
     )
-import Sudoku.Types(Board)
-import qualified Sudoku.Generator as Generator
 
+import Sudoku.Types (Board)
+import qualified Sudoku.Generator as Generator
 
 import System.Random (randomRIO)
 
@@ -39,10 +39,15 @@ generateSudoku difficulty =
     generateIntelligentSudoku difficulty defaultSearchConfig
 
 
--- Genera un Sudoku con una cantidad aleatoria de casillas vacias.
-generateRandomSudoku :: IO (Maybe Board)
+-- Genera un Sudoku aleatorio y conserva su solucion unica.
+-- Devuelve primero el tablero incompleto y despues su solucion.
+generateRandomSudoku :: IO (Maybe (Board, Board))
 generateRandomSudoku = do
-
     target <- randomRIO (30, 55)
 
-    Generator.generateSudoku target
+    result <- Generator.generateSudokuWithSolution target
+
+    pure $
+        fmap
+            (\(solution, puzzle) -> (puzzle, solution))
+            result

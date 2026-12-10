@@ -528,3 +528,96 @@ footer {
         grid-column: auto;
     }
 }
+
+
+/* Casillas con numeros incorrectos */
+.cell.conflict {
+    background-color: rgba(239, 68, 68, 0.20);
+    color: #f87171;
+    border: 1px solid #ef4444;
+    box-shadow: inset 0 0 0 1px #ef4444;
+}
+
+/* Fondo del modal */
+.result-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+    background: rgba(0, 0, 0, 0.75);
+    backdrop-filter: blur(6px);
+}
+
+/* Modal */
+.result-modal {
+    width: 100%;
+    max-width: 420px;
+    padding: 35px 28px;
+    text-align: center;
+    background: #211c35;
+    border: 1px solid #494064;
+    border-radius: 18px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
+    animation: modalAppear 0.25s ease;
+}
+
+.result-icon {
+    width: 65px;
+    height: 65px;
+    margin: 0 auto 20px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    border-radius: 50%;
+    font-size: 36px;
+    font-weight: bold;
+}
+
+.result-icon.success {
+    color: #4ade80;
+    background: rgba(74, 222, 128, 0.15);
+}
+
+.result-icon.error {
+    color: #f87171;
+    background: rgba(248, 113, 113, 0.15);
+}
+
+.result-modal h2 {
+    margin-bottom: 12px;
+    color: #fff;
+}
+
+.result-modal p {
+    margin-bottom: 25px;
+    color: #c4bfd4;
+    line-height: 1.6;
+}
+
+.result-modal button {
+    padding: 12px 28px;
+    color: white;
+    background: #8064d8;
+    border: none;
+    border-radius: 9px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.result-modal button:hover {
+    background: #9479ec;
+}
+
+@keyframes modalAppear {
+    from {
+        opacity: 0;
+        transform: translateY(15px) scale(0.96);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}

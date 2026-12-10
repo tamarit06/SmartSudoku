@@ -1,3 +1,4 @@
+
 // ==========================================
 // CONFIGURACION
 // ==========================================
@@ -43,8 +44,10 @@ const numberButtons = document.querySelectorAll(".number-pad button");
 
 let originalBoard = null;
 let currentBoard = null;
+let solutionBoard = null;
 
 let selectedCell = null;
+let resultModalOpen = false;
 
 // Resultado del solver lógico.
 
@@ -149,6 +152,17 @@ function renderBoard() {
             selectedCell?.row === row &&
             selectedCell?.column === column
         );
+
+        // Comprobar si el numero introducido coincide
+        // con la solucion unica del Sudoku.
+
+        const isIncorrect =
+            !isOriginal &&
+            value !== null &&
+            solutionBoard !== null &&
+            value !== solutionBoard[row][column];
+
+        cell.classList.toggle("conflict", isIncorrect);
     });
 
     updateProgress();
@@ -238,12 +252,18 @@ async function generateSudoku() {
         console.log("Random Sudoku response:", data);
 
         validateBoard(data.board);
+        validateBoard(data.solution);
 
-        // Guardar el tablero original.
+        // Guardar el tablero, su estado inicial
+        // y su solucion unica.
 
         originalBoard = data.board.map(row => [...row]);
 
         currentBoard = data.board.map(row => [...row]);
+
+        solutionBoard = data.solution.map(row => [...row]);
+
+        closeResultModal();
 
         selectedCell = null;
 
@@ -835,9 +855,12 @@ function enterNumber(number) {
         return;
     }
 
+    closeResultModal();
+
     currentBoard[row][column] = number;
 
     renderBoard();
+    validatePlayerProgress();
 }
 
 
@@ -861,12 +884,107 @@ function eraseNumber() {
 
     currentBoard[row][column] = null;
 
+    closeResultModal();
     renderBoard();
+    validatePlayerProgress();
 }
 
 
 // ==========================================
-// 21. ACTUALIZAR PROGRESO
+// 21. VALIDAR PROGRESO DEL JUGADOR
+// ==========================================
+
+function validatePlayerProgress() {
+
+    if (!currentBoard || !solutionBoard) {
+        return;
+    }
+
+    const isComplete = currentBoard.every(row =>
+        row.every(value => value !== null)
+    );
+
+    if (!isComplete) {
+        closeResultModal();
+        return;
+    }
+
+    const isSolved = currentBoard.every((row, rowIndex) =>
+        row.every((value, columnIndex) =>
+            value === solutionBoard[rowIndex][columnIndex]
+        )
+    );
+
+    showResultModal(isSolved);
+}
+
+
+// ==========================================
+// 22. MODAL DE RESULTADO
+// ==========================================
+
+function showResultModal(isSolved) {
+
+    if (resultModalOpen) {
+        return;
+    }
+
+    closeResultModal();
+
+    const overlay = document.createElement("div");
+    overlay.id = "result-overlay";
+    overlay.className = "result-overlay";
+
+    overlay.innerHTML = `
+        <section class="result-modal" role="dialog" aria-modal="true"
+                 aria-labelledby="result-modal-title">
+            <div class="result-icon ${isSolved ? "success" : "error"}">
+                ${isSolved ? "✓" : "!"}
+            </div>
+
+            <h2 id="result-modal-title">
+                ${isSolved ? "Congratulations!" : "Not quite!"}
+            </h2>
+
+            <p>
+                ${
+                    isSolved
+                        ? "You solved the Sudoku correctly. Excellent work!"
+                        : "The board is complete, but some numbers are incorrect. Check the red cells."
+                }
+            </p>
+
+            <button type="button" id="close-result-button">
+                Continue
+            </button>
+        </section>
+    `;
+
+    document.body.appendChild(overlay);
+    resultModalOpen = true;
+
+    document
+        .getElementById("close-result-button")
+        .addEventListener("click", closeResultModal);
+
+    showMessage(
+        isSolved
+            ? "Sudoku solved correctly!"
+            : "The Sudoku is complete, but it contains incorrect numbers.",
+        isSolved ? "success" : "error"
+    );
+}
+
+
+function closeResultModal() {
+
+    document.getElementById("result-overlay")?.remove();
+    resultModalOpen = false;
+}
+
+
+// ==========================================
+// 23. ACTUALIZAR PROGRESO
 // ==========================================
 
 function updateProgress() {
@@ -907,7 +1025,7 @@ function updateProgress() {
 
 
 // ==========================================
-// 22. REINICIAR TABLERO
+// 24. REINICIAR TABLERO
 // ==========================================
 
 function resetBoard() {
@@ -922,6 +1040,7 @@ function resetBoard() {
 
     selectedCell = null;
 
+    closeResultModal();
     renderBoard();
 
     showMessage(
@@ -932,7 +1051,7 @@ function resetBoard() {
 
 
 // ==========================================
-// 23. MENSAJES
+// 25. MENSAJES
 // ==========================================
 
 function showMessage(message, type) {
@@ -945,7 +1064,7 @@ function showMessage(message, type) {
 
 
 // ==========================================
-// 24. EVENTOS
+// 26. EVENTOS
 // ==========================================
 
 generateButton.addEventListener(
@@ -1028,7 +1147,7 @@ document.addEventListener("keydown", event => {
 
 
 // ==========================================
-// 25. INICIALIZACION
+// 27. INICIALIZACION
 // ==========================================
 
 createBoard();
